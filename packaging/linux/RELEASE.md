@@ -1,3 +1,20 @@
+## Schnellstart für Fedora 45
+
+1. [AppImage herunterladen](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/latest/download/Uncharted-Linux-v1.0.0-beta-x86_64.AppImage) und in **Downloads** speichern. Die Quellcode-Archive brauchst du zum Spielen nicht.
+2. Öffne ein Terminal und führe diese Befehle aus.
+
+```bash
+cd "$HOME/Downloads"
+sudo dnf install podman crun zenity
+chmod +x Uncharted-Linux-v1.0.0-beta-x86_64.AppImage
+./Uncharted-Linux-v1.0.0-beta-x86_64.AppImage --appimage-extract-and-run
+```
+
+3. Beim ersten Start kann Podman einige Minuten lang Fedora-Pakete herunterladen. Wähle im Ordnerdialog oder unter **Game** deinen eigenen entpackten Spielordner mit `eboot.bin`. Eine einzelne PKG-Datei lässt sich hier nicht auswählen.
+4. Unter **Play** das Cover auswählen und **Play** drücken. **Einfügen** öffnet im Spiel das Grafikmenü.
+
+Für spätere Starts reichen der erste und der letzte Befehl. Der Build ist für Linux-PCs mit x86-64, Vulkan 1.3 und X11 oder XWayland. Er enthält keine Spieldaten. Der Dateiname behält die ursprüngliche Beta-Kennung.
+
 Unofficial Linux x86-64 beta based on [SuperMedo’s Uncharted PC port](https://github.com/Supermedo/uncharted_pc/tree/8b6877be074c27a594eaa5172e98d4992d516759) by Mohammed Albarghouthi. Bring your own extracted collection. No game, update or saves are included.
 
 ### Launch on Fedora 45
