@@ -19,8 +19,7 @@ cp --parents gpu/shadps4/LICENSE gpu/third_party/{fonts/LICENSE-DejaVu.txt,half/
 tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "dist/$name.tar.gz" uncharted-linux
 assets=("$name.tar.gz")
 if [[ ${1:-} == --appimage ]]; then
-    cp packaging/linux/{AppRun,uncharted.desktop,uncharted.svg} "$app/"
-    ln -s uncharted.svg "$app/.DirIcon"
+    cp packaging/linux/{AppRun,uncharted.desktop,uncharted.png} "$app/"
     tools=$PWD/out/release-tools
     (cd "$tools" && sha256sum -c ../../packaging/linux/tools.sha256)
     ARCH=x86_64 "$tools/appimagetool-x86_64.AppImage" --appimage-extract-and-run -n \
