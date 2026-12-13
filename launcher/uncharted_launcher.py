@@ -1247,7 +1247,7 @@ class Launcher:
         if not LINUX:
             self.pill(row, _('Add to Steam'), self.add_to_steam, background=SURFACE, padding=(14, 6)).pack(
                 side='left', padx=(self.px(24), 0))
-        if not CONTAINER:
+        if not CONTAINER and not os.getenv('APPIMAGE'):
             self.pill(row, _('Desktop shortcut'), self.shortcut, background=SURFACE, padding=(14, 6)).pack(
                 side='left', padx=(self.px(8), 0))
         self.ready = tk.Label(shell, text='', bg=SURFACE, fg=MUTED, font=self.font_ui_sm,

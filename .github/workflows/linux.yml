@@ -1,0 +1,47 @@
+name: Fedora Linux
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fedora:
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: dnf -y install git tar gzip findutils which
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          dnf -y install $(cat fedora-packages.txt)
+      - name: Launcher tests
+        run: |
+          for suite in 'test_launcher*.py' test_linux_launcher.py test_uncharted_art.py; do
+            python3 -m unittest discover -s tests -p "$suite"
+          done
+          Xvfb :92 -screen 0 1600x1000x24 -nolisten tcp &
+          screen=$!
+          trap 'kill "$screen"' EXIT
+          sleep 2
+          DISPLAY=:92 python3 tests/linux_window.py
+      - name: Compile and package
+        run: |
+          BB_LTO=OFF BB_JOBS=3 bash build.sh
+          strip --strip-debug out/gpu/libbbgpu.so
+          bash packaging/linux/package.sh
+          cd dist
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fedora-x86_64
+          path: dist/
+          retention-days: 7

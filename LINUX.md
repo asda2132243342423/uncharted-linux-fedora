@@ -2,6 +2,10 @@
 
 This fork is based on [Supermedo/uncharted_pc](https://github.com/Supermedo/uncharted_pc) at `8b6877b`. It uses the project's Python/Tk interface, SDL3 and Vulkan runtime on x86-64 Linux. The game data is separate.
 
+## AppImage
+
+Make the download executable and run it from a terminal. See [the release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/tag/v1.0.0-beta) for commands. The AppImage uses system libraries when available. Set `UC_USE_PODMAN=1` to force the portable mode. Install zenity or kdialog for its folder picker, or set `BB_GAME_DIR`. Both AppImage modes default to `~/.local/share/uncharted-native` for saves. Native mode uses the host launcher settings. Podman keeps a separate configuration in the data directory. Desktop shortcut creation is available in the source installation.
+
 ## Start after building on Fedora 45
 
 Run `./Uncharted.sh` from the directory containing this file. In **Game**, choose your own extracted collection folder with `eboot.bin`, `big2-ps4_Shipping.elf`, `big3-ps4_Shipping.elf`, `sce_sys` and the game data folders. Individual game folders can also be selected. Return to **Play**, choose a cover and press **Play**. Use **Desktop shortcut** to create a desktop entry. Some desktops require marking it trusted.
@@ -16,7 +20,7 @@ Use a recursive checkout of this fork. The package list includes the virtual dis
 
 ```bash
 sudo dnf install $(cat fedora-packages.txt)
-git submodule update --init --recursive
+if [ -d .git ]; then git submodule update --init --recursive; fi
 BB_JOBS=6 BB_LTO=OFF bash build.sh
 ./Uncharted.sh
 ```
@@ -51,3 +55,5 @@ The default game path is `../games/CUSA02320`. The wrapper mounts that directory
 Use **Display → Open graphics panel at launch** or press **Insert** during play. The gamepad shortcut is L3 + R3. The displayed FPS setting is the target rate. Actual rates are available in the in-game counter.
 
 Run `bash packaging/linux/package.sh` after a Fedora 45 source build to recreate the portable archive and checksum in `dist/`.
+
+For AppImage packaging, place the executable [appimagetool-x86_64.AppImage](https://github.com/AppImage/appimagetool/releases/tag/continuous) and [runtime-x86_64](https://github.com/AppImage/type2-runtime/releases/tag/continuous) in `out/release-tools/`. The script checks the pinned hashes in `packaging/linux/tools.sha256`. From a recursive Git checkout run `bash packaging/linux/package.sh --appimage` then `bash packaging/linux/source.sh` to include source and refresh checksums.

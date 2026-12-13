@@ -2,9 +2,33 @@
 
 This unofficial fork is based on [SuperMedo’s Uncharted PC port](https://github.com/Supermedo/uncharted_pc/tree/8b6877be074c27a594eaa5172e98d4992d516759) by Mohammed Albarghouthi. It reuses the upstream launcher, original launcher artwork, Vulkan renderer and existing Linux code.
 
-## Fedora 45 quick start
+## [Download the Linux beta](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/tag/v1.0.0-beta)
 
-This fork distributes source code. You need your own extracted copy of the collection, x86-64 Linux, X11 or XWayland and a Vulkan 1.3 driver.
+[AppImage for x86-64](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.0.0-beta/Uncharted-Linux-v1.0.0-beta-x86_64.AppImage) · [Podman archive](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.0.0-beta/Uncharted-Linux-v1.0.0-beta-x86_64.tar.gz) · [Checksums](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.0.0-beta/SHA256SUMS)
+
+### Launch on Fedora 45
+
+Download **Uncharted-Linux-v1.0.0-beta-x86_64.AppImage**. Use an X11 or XWayland session with Vulkan 1.3. For automatic dependency setup install Podman, crun and a folder picker first.
+
+```bash
+sudo dnf install podman crun zenity
+chmod +x Uncharted-Linux-v1.0.0-beta-x86_64.AppImage
+./Uncharted-Linux-v1.0.0-beta-x86_64.AppImage
+```
+
+The AppImage tries installed libraries first. Otherwise Podman downloads Fedora packages on first use. Select your folder containing `eboot.bin` when prompted or on **Game**, then choose a cover on **Play**. Press **Insert** for graphics settings.
+
+If FUSE is unavailable, add `--appimage-extract-and-run` or extract the **x86_64.tar.gz** and run `./Play-Linux.sh` inside `uncharted-linux` with Podman. Set `BB_GAME_DIR` to the collection folder to skip the Podman picker.
+
+Tested on Fedora 45 with Intel graphics. Arch, Ubuntu, proprietary NVIDIA drivers and controller passthrough remain unverified. Some cutscenes may need additional codecs. Startup checks do not cover full playthroughs.
+
+Use **SHA256SUMS** to check downloads with `sha256sum --ignore-missing -c SHA256SUMS`. For a source build use **Uncharted-Linux-v1.0.0-beta-source.tar.gz** with the submodules included. See [Linux notes](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.0.0-beta/LINUX.md) and [test results](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.0.0-beta/LINUX-TESTS.md).
+
+| Play | Display |
+| --- | --- |
+| ![Game selection](docs/linux/play.png) | ![Graphics settings](docs/linux/display.png) |
+
+### Build from source on Fedora 45
 
 ```bash
 git clone --recurse-submodules https://github.com/asda2132243342423/uncharted-linux-fedora.git

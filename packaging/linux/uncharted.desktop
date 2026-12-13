@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Uncharted for Linux
+Exec=AppRun
+Icon=uncharted
+Categories=Game;
+Terminal=true

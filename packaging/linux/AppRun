@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")"
+export PYTHONDONTWRITEBYTECODE=1
+if [[ ${UC_USE_PODMAN:-0} != 1 ]] &&
+   python3 -c 'import tkinter, PIL.ImageTk, PIL._imagingtk' 2>/dev/null &&
+   deps=$(LC_ALL=C ldd out/bb-probe out/gpu/libbbgpu.so 2>&1) &&
+   [[ $deps != *"not found"* ]]; then
+    export BB_DATA_DIR=${UC_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/uncharted-native}
+    export BB_GPU_USER_DIR="$BB_DATA_DIR/user"
+    mkdir -p "$BB_GPU_USER_DIR"
+    exec ./Uncharted.sh "$@"
+fi
+# A rootless container may not see the temporary FUSE mount.
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+cp -R Play-Linux.sh Uncharted.sh run.py scripts launcher packaging out "$tmp/"
+"$tmp/Play-Linux.sh" "$@"
