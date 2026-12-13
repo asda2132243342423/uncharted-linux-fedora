@@ -1,3 +1,4 @@
+# Modified for the Fedora Linux fork on 2026-12-13. See README.md.
 """Small launcher translation table with English fallback."""
 import locale
 
@@ -27,6 +28,9 @@ def language_code(value=''):
 
 TRANSLATIONS = {
     'es': {
+        'Open graphics panel at launch': 'Abrir el panel gráfico al iniciar',
+        'Smooths edges using motion vectors from the game.': 'Suaviza los bordes con los vectores de movimiento del juego.',
+        'FSR 3 adds one frame between rendered frames.': 'FSR 3 añade un fotograma entre los fotogramas renderizados.',
         'Automatic (Windows)': 'Automático (Windows)', 'Play': 'Jugar', 'Stop': 'Detener',
         'Game': 'Juego', 'Display': 'Pantalla', 'Controls': 'Controles', 'Advanced': 'Avanzado',
         'Log': 'Registro', 'Library': 'Biblioteca', 'Double-click a cover to launch':
@@ -142,6 +146,9 @@ TRANSLATIONS = {
         'by {}': 'por {}', 'see the Log page': 'consulta la página Registro',
     },
     'pt': {
+        'Open graphics panel at launch': 'Abrir painel gráfico ao iniciar',
+        'Smooths edges using motion vectors from the game.': 'Suaviza as bordas usando os vetores de movimento do jogo.',
+        'FSR 3 adds one frame between rendered frames.': 'O FSR 3 adiciona um quadro entre os quadros renderizados.',
         'Automatic (Windows)': 'Automático (Windows)', 'Play': 'Jogar', 'Stop': 'Parar',
         'Game': 'Jogo', 'Display': 'Tela', 'Controls': 'Controles', 'Advanced': 'Avançado',
         'Log': 'Registro', 'Library': 'Biblioteca', 'Double-click a cover to launch':
@@ -256,6 +263,9 @@ TRANSLATIONS = {
         'by {}': 'por {}', 'see the Log page': 'consulte a página Registro',
     },
     'fr': {
+        'Open graphics panel at launch': 'Ouvrir les réglages graphiques au démarrage',
+        'Smooths edges using motion vectors from the game.': 'Lisse les contours avec les vecteurs de mouvement du jeu.',
+        'FSR 3 adds one frame between rendered frames.': 'FSR 3 ajoute une image entre les images rendues.',
         'Automatic (Windows)': 'Automatique (Windows)', 'Play': 'Jouer', 'Stop': 'Arrêter',
         'Game': 'Jeu', 'Display': 'Affichage', 'Controls': 'Commandes', 'Advanced': 'Avancé',
         'Log': 'Journal', 'Library': 'Bibliothèque', 'Double-click a cover to launch':

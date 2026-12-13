@@ -1,3 +1,4 @@
+// Modified for the Fedora Linux fork on 2026-12-13. See README.md.
 /* Minimal x86-64 native loader experiment. Not a PS4 emulator or game port. */
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -1452,6 +1453,7 @@ void runtime_restart(void) {
     /* The new launch waits for this process's GPU device to go away (run.py --after). */
     TerminateProcess(GetCurrentProcess(),0);
 #else
+    if (getenv("BB_PYTHON_RESTART")) _exit(102); /* run.py owns the device lifecycle */
     puts("Runtime: restarting through run.sh");
     syscall(SYS_close_range, 3u, ~0u, 0u);
     execlp("bash", "bash", "run.sh", (char *)NULL);

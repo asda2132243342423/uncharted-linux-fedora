@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Prepares an Uncharted executable of the Nathan Drake Collection and starts bb-probe.exe.
+# Modified for the Fedora Linux fork on 2026-12-13. See README.md.
+"""Prepares an Uncharted executable of the Nathan Drake Collection and starts bb-probe.
 
 BB_GAME_DIR   the game folder (CUSA02343, CUSA02320, ...; the one with eboot.bin)
 BB_GAME_DIR_U1 / _U2 / _U3   optional: the folder of a game that was dumped on its own; used for
@@ -9,7 +10,7 @@ BB_EXE        u1 / u2 / u3 or an executable name (default u1: eboot.bin, the col
 BB_USER_DIR   saves and shader caches (default user/ beside this script)
 Extra arguments go to bb-probe. When the game starts another executable of the collection
 (sceSystemServiceLoadExec), that one is prepared and started in its place.
-The in-game "Apply and restart" runs this script again through BB_RESTART_COMMAND;
+Linux restarts the probe in the same loop. Windows relaunches through BB_RESTART_COMMAND.
 `--after PID` waits for the previous game process to end first (its GPU device and memory).
 """
 import ctypes
@@ -42,7 +43,7 @@ def wait_for(pid):
 
 def no_console():
     """Started without a console (the launcher): console programs must not open their own."""
-    return 0 if ctypes.windll.kernel32.GetConsoleWindow() else subprocess.CREATE_NO_WINDOW
+    return 0 if os.name != "nt" or ctypes.windll.kernel32.GetConsoleWindow() else subprocess.CREATE_NO_WINDOW
 
 
 def run_script(name, *args):
@@ -153,9 +154,35 @@ def game_res(env):
           + ('; above what the game can address (4 GiB GPU pool)' if pool > POOL_HEADROOM_MIB else ''), flush=True)
 
 
+def prepare_metadata(game, out, key, env):
+    """Reuse the interpreter for profile and trophy preparation on Linux."""
+    trophy_dir = out / 'trophy'
+    sku = env.get('BB_CONTENT_SKU', 'full')
+    if sku not in ('full', 'trial'):
+        fail('BB_CONTENT_SKU must be full or trial')
+    lang = env.get('BB_LANGUAGE', '1')
+    language = int(lang) if lang.isdecimal() else 1
+    own = bool(env.get(f'BB_GAME_DIR_{key.upper()}'))
+    if sys.platform.startswith('linux'):
+        import content_profile
+        import trophies
+        content_profile.prepare(game, out, sku)
+        if key:
+            try:
+                return trophies.prepare(game, key, trophy_dir, language, own)
+            except Exception as error:  # Same optional handling as trophies.main.
+                print(f'Trophies: {error}')
+        return None
+    run_script('content_profile.py', game, '--out', out, '--sku', sku)
+    if key:
+        run_script('trophies.py', game, '--out', trophy_dir, '--exe', key,
+                   '--lang', str(language), *(['--own'] if own else []))
+    return trophy_dir
+
+
 def main():
     args = sys.argv[1:]
-    if len(args) >= 2 and args[0] == '--after':
+    if os.name == 'nt' and len(args) >= 2 and args[0] == '--after':
         wait_for(int(args[1]))
         args = args[2:]
     os.chdir(PORT)
@@ -186,11 +213,13 @@ def main():
     if not env.get('BB_FSR411_DIR') and not (PORT / 'fsr4_411').is_dir() and (data / 'fsr4_411').is_dir():
         env['BB_FSR411_DIR'] = str(data / 'fsr4_411')
 
-    probe = Path(env['BB_PROBE']) if env.get('BB_PROBE') else find_executable('bb-probe.exe')
+    probe = Path(env['BB_PROBE']) if env.get('BB_PROBE') else find_executable('bb-probe.exe' if os.name == 'nt' else 'bb-probe')
     if not probe or not probe.is_file():
+        if os.name != 'nt':
+            fail('bb-probe not found. Run bash build.sh first.')
         fail('bb-probe.exe not found: build it with build.sh (MSYS2 CLANG64) or use a packaged build.')
     # Development builds run from the MSYS2 tree: its CLANG64 DLLs (SDL3, FFmpeg, ...).
-    if not (probe.parent / 'SDL3.dll').is_file():
+    if os.name == 'nt' and not (probe.parent / 'SDL3.dll').is_file():
         clang64 = Path(env.get('MSYS2_ROOT', r'C:\msys64')) / 'clang64' / 'bin'
         if clang64.is_dir():
             env['PATH'] = f'{clang64}{os.pathsep}{env.get("PATH", "")}'
@@ -203,6 +232,7 @@ def main():
     env.setdefault('BB_GPU_USER_DIR', str(user_dir))
     env.setdefault('BB_VBLANK_HZ', '60')
     loadexec = out_root / 'loadexec.txt'
+    env['BB_PYTHON_RESTART'] = '1'
     env['BB_LOADEXEC_FILE'] = str(loadexec)
     guest_argv = None
     # Uncharted 2 reads the results of GPU work (grenade explosions, vehicle damage, the convoy
@@ -219,7 +249,8 @@ def main():
     all_cheats = env.setdefault('BB_CHEATS_ALL', env.get('BB_CHEATS', ''))
     while True:
         if player_merge is None:
-            if exe == EXECUTABLES['u2']:
+            # The Linux U1 startup tests also ran faster with accurate GPU results.
+            if exe == EXECUTABLES['u2'] or (sys.platform.startswith('linux') and exe == EXECUTABLES['u1']):
                 env['BB_GPU_MERGE'] = '0'
             else:
                 env.pop('BB_GPU_MERGE', None)
@@ -258,31 +289,27 @@ def main():
                  'is chosen for this game.')
         out = out_root / Path(exe).stem.split('-')[0]
         prepare(game, file, out)
-        run_script('content_profile.py', game, '--out', out, '--sku', env.get('BB_CONTENT_SKU', 'full'))
-        # The trophy set of this game (its texts in the console language, the icons) for the runtime.
-        trophy_dir = out / 'trophy'
         key = next((k for k, v in EXECUTABLES.items() if v == exe), '')
-        if key:
-            language = env.get('BB_LANGUAGE', '1')
-            run_script('trophies.py', game, '--out', trophy_dir, '--exe', key,
-                       '--lang', language if language.isdigit() else '1',
-                       *(['--own'] if env.get(f'BB_GAME_DIR_{key.upper()}') else []))
+        trophy_dir = prepare_metadata(game, out, key, env)
         this = ['--run'] if getattr(sys, 'frozen', False) else [str(Path(__file__).resolve())]
         env['BB_EXE'] = exe
         env['BB_CHEATS'] = game_cheats(all_cheats, exe)
         patches = cheats.build(game / exe, out, [c for c in env['BB_CHEATS'].split(',') if c])
-        env['BB_RESTART_COMMAND'] = subprocess.list2cmdline([sys.executable, *this, '--after', str(os.getpid()), *args])
+        if os.name == 'nt':
+            env['BB_RESTART_COMMAND'] = subprocess.list2cmdline([sys.executable, *this, '--after', str(os.getpid()), *args])
         command = [str(probe), str(out / 'boot-linked.bin'), '--content-profile', str(out / 'content.bin'),
                    '--app0', str(game), '--user', str(user_dir), '--timeout', env.get('BB_TIMEOUT', '0')]
         if patches:
             command += ['--patches', str(patches)]
         if guest_argv:
             command += ['--guest-argv', str(guest_argv)]
-        if key and (trophy_dir / 'trophies.txt').is_file():
+        if key and trophy_dir and (trophy_dir / 'trophies.txt').is_file():
             command += ['--trophies', str(trophy_dir)]
         loadexec.unlink(missing_ok=True)
         # No stdin: an inherited pipe (shells such as Git Bash) cost the game its console output.
         code = subprocess.run([*command, *args], stdin=subprocess.DEVNULL, creationflags=no_console()).returncode
+        if os.name != 'nt' and code == 102:  # runtime_restart in src/probe.c
+            continue
         if code != LOADEXEC_EXIT or not loadexec.is_file():
             return code
         lines = loadexec.read_text(encoding='utf-8', errors='replace').splitlines()

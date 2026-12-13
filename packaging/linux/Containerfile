@@ -1,0 +1,10 @@
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y --setopt=install_weak_deps=False install \
+    python3 python3-pillow python3-pillow-tk python3-tkinter dejavu-sans-fonts \
+    SDL3 libavcodec-free libavformat-free libswscale-free libavutil-free libswresample-free \
+    zydis miniupnpc protobuf-cpp fmt xxhash-libs libwayland-client libX11 vulkan-loader \
+    mesa-vulkan-drivers pulseaudio-libs libdecor libxkbcommon libXcursor libXrandr libXi \
+    libXext libXfixes libXrender libXinerama libXScrnSaver openssl-libs && dnf clean all
+ENV UC_CONTAINER=1 BB_DATA_DIR=/state HOME=/state XDG_CONFIG_HOME=/state/config PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+ENTRYPOINT ["/bin/bash", "/app/Uncharted.sh"]

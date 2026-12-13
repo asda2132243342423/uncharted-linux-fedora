@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// Modified for the Fedora Linux fork on 2026-12-13. See README.md.
 #include "bbport_overlay.h"
 
 #include <algorithm>
@@ -203,14 +204,15 @@ void Menu() {
     ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + 40.0f * base_scale,
                                    viewport->WorkPos.y + 40.0f * base_scale),
                             ImGuiCond_Appearing);
-    ImGui::SetNextWindowSize(ImVec2(620.0f * base_scale, 0.0f), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2(std::min(viewport->WorkSize.x * 0.94f, 640.0f * base_scale),
+                                    viewport->WorkSize.y * 0.86f), ImGuiCond_Appearing);
     bool keep_open = true;
-    if (!ImGui::Begin("Uncharted — settings  (Insert / L3+R3)", &keep_open,
+    if (!ImGui::Begin("UNCHARTED    /    Graphics      [Insert or L3 + R3]", &keep_open,
                       ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
     }
-    ImGui::Text("%.0f FPS  (%.1f ms)", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f,
+    ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "%.0f FPS    /    %.1f ms", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f,
                 frame_ms_avg);
 
     ImGui::SeparatorText("Temporal upscaler");
@@ -504,14 +506,14 @@ void FpsCounter() {
     ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - pad,
                                    viewport->WorkPos.y + pad),
                             ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.5f);
+    ImGui::SetNextWindowBgAlpha(0.88f);
     ImGui::Begin("##fps", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
                      ImGuiWindowFlags_NoFocusOnAppearing);
     const auto& s = BbSettings::Get();
     const char* latency = Vulkan::LowLatency::Name();
-    ImGui::Text("%.0f FPS  %.1f ms  %s%s%s", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f,
+    ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "%.0f FPS   /   %.1f ms   %s%s%s", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f,
                 frame_ms_avg,
                 s.upscaler == BbSettings::UpscalerFsr3   ? "FSR 3.1"
                 : s.upscaler == BbSettings::UpscalerFsr4 ? "FSR 4"
@@ -735,10 +737,28 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
 
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 6.0f;
-    style.FrameRounding = 4.0f;
-    style.GrabRounding = 4.0f;
-    style.Colors[ImGuiCol_WindowBg].w = 0.92f;
+    style.WindowPadding = ImVec2(18, 15);
+    style.FramePadding = ImVec2(10, 6);
+    style.ItemSpacing = ImVec2(10, 9);
+    style.WindowRounding = 14;
+    style.PopupRounding = 10;
+    style.FrameRounding = style.GrabRounding = 6;
+    auto* colors = style.Colors;
+    const ImVec4 gold(1.0f, 0.77f, 0.39f, 1.0f);
+    colors[ImGuiCol_Text] = ImVec4(0.94f, 0.96f, 0.98f, 1);
+    colors[ImGuiCol_TextDisabled] = ImVec4(0.64f, 0.71f, 0.76f, 1);
+    colors[ImGuiCol_WindowBg] = ImVec4(0.04f, 0.07f, 0.10f, 0.96f);
+    colors[ImGuiCol_PopupBg] = ImVec4(0.08f, 0.12f, 0.16f, 0.99f);
+    colors[ImGuiCol_TitleBg] = colors[ImGuiCol_TitleBgActive] = ImVec4(0.11f, 0.18f, 0.22f, 1);
+    colors[ImGuiCol_Separator] = colors[ImGuiCol_Border] = ImVec4(0.25f, 0.34f, 0.39f, 0.8f);
+    colors[ImGuiCol_CheckMark] = colors[ImGuiCol_SliderGrab] = gold;
+    colors[ImGuiCol_SliderGrabActive] = ImVec4(1, 0.88f, 0.65f, 1);
+    colors[ImGuiCol_FrameBg] = colors[ImGuiCol_Button] = colors[ImGuiCol_Header] =
+        ImVec4(0.12f, 0.20f, 0.25f, 1);
+    colors[ImGuiCol_FrameBgHovered] = colors[ImGuiCol_ButtonHovered] = colors[ImGuiCol_HeaderHovered] =
+        ImVec4(0.17f, 0.31f, 0.37f, 1);
+    colors[ImGuiCol_FrameBgActive] = colors[ImGuiCol_ButtonActive] = colors[ImGuiCol_HeaderActive] =
+        ImVec4(0.20f, 0.39f, 0.44f, 1);
 
     ImFontConfig font_config;
     font_config.FontDataOwnedByAtlas = false;
@@ -777,6 +797,9 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
         return;
     }
     initialized = true;
+    if (const char* start = std::getenv("BB_OPEN_GRAPHICS"); start && start[0] == '1') {
+        SetOpen(true);
+    }
     std::printf("Overlay: menu ready (Insert or L3+R3)\n");
 }
 
@@ -961,6 +984,11 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     ImGui::NewFrame();
     if (menu_open) {
         Menu();
+        static bool logged = false;
+        if (!logged && std::getenv("BB_FPS_LOG")) {
+            std::puts("Overlay: graphics panel drawn");
+            logged = true;
+        }
     }
     if (BbSettings::Get().show_fps && !menu_open) {
         FpsCounter();

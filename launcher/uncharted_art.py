@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Modified for the Fedora Linux fork on 2026-12-13. See README.md.
 """Pictures for the Uncharted launcher (Pillow).
 
 - card_scene() / banner_scene(): the three game scenes in launcher/covers (u1, u2, u3), original
@@ -323,17 +324,17 @@ def poster_tile(key, width, height, title, subtitle, *, selected=False, hover=Fa
         for offset, alpha in ((0, 255), (1, 140)):
             ring.rounded_rectangle((pad - 2 + offset, pad - 2 + offset, pad + width + 1 - offset,
                                     pad + poster_h + 1 - offset), radius=radius + 1,
-                                   outline=(231, 195, 106, alpha), width=2)
+                                   outline=(255, 196, 100, alpha), width=2)
     elif hover:
         ImageDraw.Draw(canvas).rounded_rectangle((pad, pad, pad + width - 1, pad + poster_h - 1),
-                                                 radius=radius, outline=(120, 105, 72, 200), width=2)
+                                                 radius=radius, outline=(109, 182, 198, 220), width=2)
     foot = Image.new('RGBA', (width, caption), (0, 0, 0, 0))
     ImageDraw.Draw(foot).rounded_rectangle((0, 0, width - 1, caption - 1), radius=max(8, radius - 4),
                                            fill=(page[0], page[1], page[2], 245))
     canvas.alpha_composite(foot, (pad, pad + poster_h))
     draw = ImageDraw.Draw(canvas)
-    title_color = (226, 166, 74) if selected else (248, 238, 219)
-    sub_color = (226, 166, 74) if selected else (156, 142, 118)
+    title_color = (255, 196, 100) if selected else (238, 245, 249)
+    sub_color = (155, 181, 196)
     title_x = pad + max(8, (width - title_font.getlength(title)) / 2)
     sub_x = pad + max(8, (width - sub_font.getlength(subtitle)) / 2)
     title_y = pad + poster_h + 8
@@ -362,7 +363,7 @@ def collection_banner(width, height, page=(5, 5, 5)):
     pixels = shade.load()
     for y in range(h):
         t = y / max(h - 1, 1)
-        pixels[0, y] = 0 if t < 0.55 else int(min(1.0, (t - 0.55) / 0.45) ** 1.1 * 200)
+        pixels[0, y] = int(242 * max(0, (t - 0.18) / 0.82) ** 1.2)
     dark = Image.new('RGB', image.size, page)
     return Image.composite(dark, image, shade.resize((w, h)))
 

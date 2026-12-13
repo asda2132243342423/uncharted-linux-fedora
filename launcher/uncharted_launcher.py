@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Launcher for the Windows port of Uncharted: The Nathan Drake Collection (Tkinter).
+# Modified for the Fedora Linux fork on 2026-12-13. See README.md.
+"""Launcher for the Linux and Windows ports of Uncharted: The Nathan Drake Collection (Tkinter).
 
 Chooses the game folder, which of the three games to start, the display and console options,
 and runs run.py with them as environment variables. Launcher options live in
-%APPDATA%/uncharted-launcher/settings.json.
+uncharted-launcher/settings.json under XDG_CONFIG_HOME (Linux) or APPDATA (Windows).
 
 Frozen with PyInstaller the same Uncharted.exe also runs the game without the window
 (`--play`), run.py (`--run`) and the preparation scripts (`--script`), so a packaged port
@@ -18,6 +19,7 @@ import queue
 import re
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -35,7 +37,11 @@ import trophies  # noqa: E402  (scripts/trophies.py: the games' trophy lists)
 import uncharted_i18n
 
 DATA_DIR = Path(os.environ.get('BB_DATA_DIR', PORT_DIR))
-CONFIG_DIR = Path(os.environ.get('APPDATA', Path.home())) / 'uncharted-launcher'
+LINUX = sys.platform.startswith('linux')
+CONTAINER = os.environ.get('UC_CONTAINER') == '1'
+PROBE = 'bb-probe' if LINUX else 'bb-probe.exe'
+config_home = os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config'
+CONFIG_DIR = Path(config_home if LINUX else os.environ.get('APPDATA', Path.home())) / 'uncharted-launcher'
 CONFIG_FILE = CONFIG_DIR / 'settings.json'
 NAME = 'Uncharted'
 AUTHOR = 'SuperMedo'
@@ -78,6 +84,8 @@ WINDOW_SIZES = [('1280x720', '1280 × 720'), ('1600x900', '1600 × 900'),
 # higher resolution, not an enlarged 1080p picture. The height here and the shape below make the
 # width; the games keep their memory for it, so the sizes stop where it runs out.
 RENDER_HEIGHTS = [('1080', "1080p (the games' own)"), ('1440', '1440p'), ('1620', '1620p'), ('2160', '2160p (4K)')]
+if LINUX:
+    RENDER_HEIGHTS.extend([('900', '900p'), ('720', '720p')])
 ASPECTS = [('16:9', "16:9 (the games' own)"), ('21:9', '21:9 ultrawide'), ('32:9', '32:9 super ultrawide'),
            ('window', "The shape of the window or screen")]
 ASPECT_RATIOS = {'16:9': 16 / 9, '21:9': 64 / 27, '32:9': 32 / 9}
@@ -104,6 +112,11 @@ BUTTON_PROMPTS = [('auto', 'Automatic (follows the device you used last)'),
                   ('0', "PlayStation buttons (the game's own)")]
 FRAME_GEN_MULTIPLIERS = [('2', '2× (one generated frame)'), ('3', '3× (DLSS on GeForce RTX 50)'),
                          ('4', '4× (DLSS on GeForce RTX 50)')]
+if LINUX:
+    ANTI_ALIASING = [mode for mode in ANTI_ALIASING if mode[0] != 'dlss']
+    FRAME_GENERATION = [mode for mode in FRAME_GENERATION if mode[0] != 'dlss']
+    FRAME_GEN_MULTIPLIERS = [mode for mode in FRAME_GEN_MULTIPLIERS if mode[0] == '2']
+
 # Controls (input.ini, read by the game: src/runtime_pad.c). Actions with their PS4 names, the
 # default keys ("A|B": two bindings) and the default controller buttons (SDL names).
 BUTTON_ACTIONS = [
@@ -197,6 +210,13 @@ FIXES = {
         'Game threads get the priorities they have on PS4. Automatic: off (the 4-core crash they were for is fixed by the job wait).',
         {'on': {'BB_THREAD_PRIO': '1'}, 'off': {'BB_THREAD_PRIO': '0'}}),
 }
+if LINUX:
+    FIXES.pop('fix_thread_prio')
+    FIXES['fix_u2_gpu_results'] = (
+        'Exact GPU results (Uncharted 1 and 2)',
+        'Automatic enables accurate GPU memory for the first two games. '
+        'Turn this off to compare performance on your GPU.',
+        FIXES['fix_u2_gpu_results'][2])
 FIX_CHOICES = [('auto', 'Automatic'), ('on', 'On'), ('off', 'Off')]
 
 # Insert opens the in-game settings menu; Left Alt frees the mouse cursor.
@@ -204,7 +224,7 @@ RESERVED_KEYS = {'Insert': 'Insert opens the in-game settings menu.',
                  'Alt_L': 'Left Alt frees the mouse cursor while held.'}
 
 APP_DEFAULTS = {'game_dir': '', 'game_dir_u1': '', 'game_dir_u2': '', 'game_dir_u3': '', 'user_dir': '', 'start': 'u1', 'language': '1', 'ui_language': '', 'player_name': '',
-                'fullscreen': False, 'present_mode': 'Mailbox', 'frame_rate': '60', 'show_fps': False, 'skip_friends_notice': True, 'perf_log': False,
+                'open_graphics': False, 'fullscreen': False, 'present_mode': 'Mailbox', 'frame_rate': '60', 'show_fps': False, 'skip_friends_notice': True, 'perf_log': False,
                 'window_size': '1920x1080', 'render_height': '1080', 'aspect': '16:9', 'speakers': 'auto', 'scaler': 'fsr1', 'sharpening': '500',
                 'anti_aliasing': 'off', 'aa_sharpness': '0.2', 'frame_generation': 'off', 'low_latency': '0',
                 'frame_gen_multiplier': '2', 'extra_env': '', 'close_on_play': False,
@@ -219,14 +239,15 @@ UI_LANGUAGE = 'en'
 
 def _(text):
     """Translate launcher text, keeping English as the fallback."""
-    return uncharted_i18n.translate(UI_LANGUAGE, text)
+    translated = uncharted_i18n.translate(UI_LANGUAGE, text)
+    return translated.replace('Windows', 'Linux').replace('bb-probe.exe', PROBE) if LINUX else translated
 
 
 def _run_problem_priority(line):
     if line.startswith(('STOP:', 'GPU crash:')):
         return 3
     if line.startswith(('ERROR', 'Fault:', 'No eboot.bin', 'No big', 'Set BB_GAME_DIR',
-                        'bb-probe.exe not found')):
+                        'bb-probe.exe not found', 'bb-probe not found')):
         return 2
     if 'failed' in line and not line.startswith('GPU ['):
         return 1
@@ -245,6 +266,8 @@ def select_run_problem(current, output):
 
 def attach_stdio():
     """A windowed executable starts without sys.stdout; inherited pipes or a console still exist."""
+    if LINUX:
+        return
     import msvcrt
     for name, std in (('stdout', -11), ('stderr', -12)):
         if getattr(sys, name) is not None:
@@ -286,6 +309,14 @@ def run_command():
 
 # ---------------------------------------------------------------------------------------------
 # Settings.
+
+def launcher_settings():
+    settings = {**APP_DEFAULTS, **load_json(CONFIG_FILE, {})}
+    local = PORT_DIR.parent / 'games' / 'CUSA02320'
+    if LINUX and not settings['game_dir'] and (local / 'eboot.bin').is_file():
+        settings['game_dir'] = str(local)
+    return settings
+
 
 def load_json(path, default):
     try:
@@ -372,15 +403,18 @@ def vibration_strength(s):
 def controller_probe_path():
     """The packaged or development loader, which also provides the lightweight controller probe."""
     configured = os.environ.get('BB_PROBE')
-    candidates = ([Path(configured)] if configured else []) + [PORT_DIR / 'bin' / 'bb-probe.exe',
-                                                               PORT_DIR / 'out' / 'bb-probe.exe']
+    candidates = ([Path(configured)] if configured else []) + [PORT_DIR / 'bin' / PROBE,
+                                                               PORT_DIR / 'out' / PROBE]
     return next((path for path in candidates if path.is_file()), None)
 
 
 def controller_probe_environment(probe):
     """Development builds find SDL beside MSYS2; packages already keep it beside bb-probe."""
     env = dict(os.environ)
-    if not (probe.parent / 'SDL3.dll').is_file():
+    if LINUX:
+        directory = Path(env.setdefault('BB_GPU_USER_DIR', str(DATA_DIR / 'user')))
+        directory.mkdir(parents=True, exist_ok=True)
+    if not LINUX and not (probe.parent / 'SDL3.dll').is_file():
         clang64 = Path(env.get('MSYS2_ROOT', r'C:\msys64')) / 'clang64' / 'bin'
         if clang64.is_dir():
             env['PATH'] = f'{clang64}{os.pathsep}{env.get("PATH", "")}'
@@ -468,6 +502,11 @@ def write_input_ini(s):
 def screen_size():
     """(width, height) of the main display in pixels, or None."""
     try:
+        if LINUX:
+            tk = sys.modules.get("tkinter")
+            if tk and tk._default_root:
+                return tk._default_root.winfo_screenwidth(), tk._default_root.winfo_screenheight()
+            return None
         user32 = ctypes.windll.user32
         return int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
     except (AttributeError, OSError):
@@ -523,6 +562,8 @@ def game_environment(s, start=None):
         env['BB_OFFLINE_NPID'] = '1'
     if s.get('perf_log', False):
         env['BB_FRAME_STATS'] = '1'
+    if s.get('open_graphics'):
+        env['BB_OPEN_GRAPHICS'] = '1'
     env['BB_FULLSCREEN'] = '1' if s['fullscreen'] else '0'
     env['BB_PRESENT_MODE'] = s['present_mode']
     env['BB_VBLANK_HZ'] = str(s.get('frame_rate') or '60')
@@ -563,17 +604,20 @@ def game_environment(s, start=None):
 
 
 # ---------------------------------------------------------------------------------------------
-# Surfaces: an old leather journal by lamplight: dark warm browns, parchment text, brass accent.
+# Slate surfaces and brass accents shared with the graphics panel.
 
-BG, PANEL, SURFACE, CARD, LINE = '#0d0a07', '#110d09', '#15100b', '#1e1710', '#352a1d'
-TEXT, MUTED, GOLD, GOLD_HI, GOLD_DIM = '#f3e9d4', '#9c8e76', '#e2a64a', '#f4c46e', '#a5762f'
-CARD_HI = '#271e15'
+BG, PANEL, SURFACE, CARD, LINE = '#0b1219', '#101c26', '#101923', '#1c303d', '#2c4250'
+TEXT, MUTED, GOLD, GOLD_HI, GOLD_DIM = '#f1f5f8', '#a0b4c2', '#ffc464', '#ffda95', '#a6804b'
+CARD_HI = '#203945'
 COLORS = {'surface': SURFACE, 'card': CARD, 'card_hi': CARD_HI, 'line': LINE, 'text': TEXT, 'muted': MUTED,
-          'gold': GOLD, 'gold_hi': GOLD_HI, 'track': '#33281c', 'knob': '#a3957d', 'knob_on': '#fbf1dc',
-          'button': '#2a2117', 'button_hi': '#36291c'}
+          'gold': GOLD, 'gold_hi': GOLD_HI, 'track': '#344b5c', 'knob': '#bed1dc', 'knob_on': '#fbf1dc',
+          'button': '#243846', 'button_hi': '#304b5c'}
 # Sidebar icons (Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets on Windows 10).
 NAV_ICONS = {'play': '\ue768', 'game': '\ue7fc', 'display': '\ue7f4', 'controls': '\ue765',
              'cheats': '\ue945', 'fixes': '\ue90f', 'trophies': '\ue734', 'advanced': '\ue713', 'log': '\ue8a5'}
+if LINUX:
+    NAV_ICONS = dict(play='▶', game='▤', display='▣', controls='⌨', cheats='✦',
+                     fixes='◇', trophies='☆', advanced='⚙', log='≡')
 # Trophy grades as the console colours them (the platinum cool white-blue, the rest metal).
 TROPHY_COLORS = {'P': '#9fd0f5', 'G': GOLD, 'S': '#cfd3da', 'B': '#cf8548'}
 RUST, RUST_HI = GOLD, GOLD_HI
@@ -584,7 +628,7 @@ class Launcher:
         global UI_LANGUAGE
         self.tk, self.ttk, self.filedialog, self.messagebox = tk, ttk, filedialog, messagebox
         self.root = root
-        self.app = {**APP_DEFAULTS, **load_json(CONFIG_FILE, {})}
+        self.app = launcher_settings()
         UI_LANGUAGE = uncharted_i18n.language_code(self.app.get('ui_language', ''))
         self.configure_art()
         self.vars = {}
@@ -596,7 +640,7 @@ class Launcher:
         self.card_hot = None
         self.info, self.available = None, {}
         self.update_box = None
-        root.title(f'{NAME} — The Nathan Drake Collection for Windows · by {AUTHOR}')
+        root.title(f'{NAME} — The Nathan Drake Collection for {"Linux" if LINUX else "Windows"} · by {AUTHOR}')
         root.configure(bg=BG)
         self.dpi = root.winfo_fpixels('1i') / 96.0
         root.geometry(f'{self.px(1180)}x{self.px(860)}')
@@ -609,7 +653,7 @@ class Launcher:
         root.protocol('WM_DELETE_WINDOW', self.close)
         root.after(100, self.drain_output)
         root.after(150, self.detect_controller)
-        if self.app.get('check_updates', True):
+        if not LINUX and self.app.get('check_updates', True):
             threading.Thread(target=self.check_update, daemon=True).start()
 
     def px(self, size):
@@ -617,8 +661,13 @@ class Launcher:
 
     def set_icon(self):
         try:
+            if LINUX:
+                from PIL import Image, ImageTk
+                with Image.open(PORT_DIR / 'launcher' / 'uncharted.ico') as icon:
+                    self.root.iconphoto(True, ImageTk.PhotoImage(icon))
+                return
             self.root.iconbitmap(default=str(PORT_DIR / 'launcher' / 'uncharted.ico'))
-        except self.tk.TclError:
+        except (self.tk.TclError, ImportError, OSError):
             pass
 
     def load_fonts(self):
@@ -626,9 +675,17 @@ class Launcher:
         from uncharted_fonts import font_path
 
         self.brand_family = 'Cinzel'
+        if LINUX:
+            try:
+                fontconfig = ctypes.CDLL('libfontconfig.so.1')
+                register = fontconfig.FcConfigAppFontAddDir
+                register.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+                register(None, os.fsencode(PORT_DIR / 'launcher' / 'fonts'))
+            except (OSError, AttributeError):
+                self.brand_family = 'serif'
         for name in ('Cinzel-Regular.ttf', 'Cinzel-SemiBold.ttf', 'Cinzel-Bold.ttf'):
             path = font_path(name)
-            if path:
+            if path and not LINUX:
                 try:
                     ctypes.windll.gdi32.AddFontResourceExW(str(path), 0x10, 0)
                 except (AttributeError, OSError):
@@ -641,7 +698,7 @@ class Launcher:
         self.font_brand_sm = (self.brand_family, 10)
         self.font_ui = ('Segoe UI', 10)
         self.font_ui_sm = ('Segoe UI', 9)
-        self.font_ui_md = ('Segoe UI Semibold', 10)
+        self.font_ui_md = ('DejaVu Sans', 10) if LINUX else ('Segoe UI Semibold', 10)
         self.font_button = ('Segoe UI Semibold', 10)
         self.font_play = ('Segoe UI Semibold', 13)
         self.font_title = ('Segoe UI Semibold', 22)
@@ -649,8 +706,8 @@ class Launcher:
         import tkinter.font as tkfont
         families = set(tkfont.families(self.root))
         icons = next((f for f in ('Segoe Fluent Icons', 'Segoe MDL2 Assets') if f in families), None)
-        self.font_icon = (icons, 13) if icons else None
-        self.font_icon_sm = (icons, 11) if icons else None
+        self.font_icon = ('DejaVu Sans', 12) if LINUX else ((icons, 13) if icons else None)
+        self.font_icon_sm = self.font_icon if LINUX else ((icons, 11) if icons else None)
 
     # ---- look --------------------------------------------------------------------------------
     def check_images(self):
@@ -713,7 +770,7 @@ class Launcher:
         s.map('TButton', background=[('active', '#322c24'), ('disabled', PANEL)], foreground=[('disabled', MUTED)])
         s.configure('Play.TButton', background=GOLD, foreground='#1a1408', font=('Segoe UI', 13, 'bold'),
                     padding=(42, 12), borderwidth=0)
-        s.map('Play.TButton', background=[('active', '#f4c46e'), ('disabled', '#3a3428')],
+        s.map('Play.TButton', background=[('active', '#ffda95'), ('disabled', '#3a3428')],
               foreground=[('disabled', '#8a8070'), ('active', '#1a1408')])
         s.configure('Vertical.TScrollbar', background='#30251a', arrowcolor=MUTED, troughcolor=SURFACE,
                     bordercolor=SURFACE, lightcolor='#30251a', darkcolor='#30251a', gripcount=0, arrowsize=12)
@@ -821,8 +878,9 @@ class Launcher:
             if chosen:
                 var.set(str(Path(chosen)))
         self.pill(holder, _('Browse…'), browse, padding=(14, 6)).pack(side='left', padx=(8, 0))
-        self.pill(holder, _('Open'), lambda: self.open_path(var.get(), key), kind='ghost',
-                  padding=(12, 6)).pack(side='left', padx=(4, 0))
+        if not CONTAINER:
+            self.pill(holder, _('Open'), lambda: self.open_path(var.get(), key), kind='ghost',
+                      padding=(12, 6)).pack(side='left', padx=(4, 0))
         if on_change:
             var.trace_add('write', lambda *_a: on_change())
         return self.row(parent, title, holder, hint)
@@ -997,6 +1055,8 @@ class Launcher:
     def on_wheel(self, event):
         """The mouse wheel scrolls the page under the pointer (also over its buttons and lists;
         lists do not change their choice); while a control is being bound it is the binding."""
+        if getattr(event, 'num', None) in (4, 5):
+            event.delta = 120 if event.num == 4 else -120
         if getattr(self, 'capturing', None):
             return self.captured_wheel(event)
         scroller = self.scrollers.get(self.current_page)
@@ -1012,7 +1072,7 @@ class Launcher:
     # ---- layout ------------------------------------------------------------------------------
     def build(self):
         tk, ttk = self.tk, self.ttk
-        side_w = self.px(248)
+        side_w = self.px(224)
         side = tk.Frame(self.root, bg=BG, width=side_w)
         side.pack(side='left', fill='y')
         side.pack_propagate(False)
@@ -1029,14 +1089,8 @@ class Launcher:
             tk.Label(side, image=self.emblem_image, bg=BG, bd=0).pack(anchor='w', padx=14, pady=(22, 0))
         tk.Label(side, text='UNCHARTED', bg=BG, fg=GOLD, font=self.font_brand_lg, anchor='w').pack(
             anchor='w', padx=18, pady=(10 if self.emblem_image else 28, 0))
-        tk.Label(side, text='NATHAN DRAKE', bg=BG, fg=MUTED, font=self.font_brand_sm, anchor='w').pack(
-            anchor='w', padx=18, pady=(8, 0))
-        tk.Label(side, text='COLLECTION', bg=BG, fg=MUTED, font=self.font_brand_sm, anchor='w').pack(
-            anchor='w', padx=18, pady=(1, 0))
-        tk.Label(side, text=_('by {}').format(AUTHOR), bg=BG, fg=TEXT, font=self.font_ui_md,
-                 anchor='w', wraplength=brand_wrap, justify='left').pack(anchor='w', padx=18, pady=(10, 0))
-        tk.Label(side, text=_('version {}').format(VERSION), bg=BG, fg='#6e604c', font=self.font_ui_sm,
-                 anchor='w').pack(anchor='w', padx=18, pady=(1, 0))
+        tk.Label(side, text='NATHAN DRAKE COLLECTION', bg=BG, fg=MUTED,
+                 font=('DejaVu Sans', 8, 'bold')).pack(anchor='w', padx=18, pady=(4, 12))
         tk.Frame(side, bg=LINE, height=1).pack(fill='x', padx=18, pady=(16, 14))
         self.nav, self.nav_pills, self.nav_icons, self.nav_marks, self.current_page = {}, {}, {}, {}, None
         for name, title in (('play', _('Play')), ('game', _('Game')), ('cheats', _('Cheats')), ('display', _('Display')),
@@ -1050,7 +1104,7 @@ class Launcher:
             pill.pack(side='left', fill='x', expand=True, padx=(self.px(9), 0))
             widgets = [row, pill]
             if self.font_icon:
-                icon = tk.Label(pill, text=NAV_ICONS[name], bg=BG, fg=MUTED, font=self.font_icon,
+                icon = tk.Label(pill, text=NAV_ICONS[name], width=2, bg=BG, fg=MUTED, font=self.font_icon,
                                 padx=self.px(12), pady=self.px(9), cursor='hand2')
                 icon.pack(side='left')
                 self.nav_icons[name] = icon
@@ -1066,7 +1120,7 @@ class Launcher:
             self.nav[name], self.nav_pills[name], self.nav_marks[name] = item, pill, mark
         tk.Frame(side, bg=BG).pack(fill='both', expand=True)
         self.side = side
-        self.side_note = tk.Label(side, text=_('Native port: the original PS4 game code runs directly on Windows.'),
+        self.side_note = tk.Label(side, text=f'Linux   /   Vulkan     ·     v{VERSION}\n{AUTHOR}' if LINUX else _('Native port: the original PS4 game code runs directly on Windows.'),
                                   bg=BG, fg=MUTED, font=('Segoe UI', 9), justify='left',
                                   wraplength=side_w - 36)
         self.side_note.pack(anchor='w', padx=18, pady=(0, 18))
@@ -1083,16 +1137,20 @@ class Launcher:
         self.status = tk.Label(dock, text='', bg=PANEL, fg=MUTED, font=('Segoe UI', 10), anchor='w', justify='left')
         self.status.pack(side='left', padx=24, pady=14)
         self.play_button = self.pill(dock, _('Play'), self.play, kind='primary', background=PANEL,
-                                     padding=(30, 9), icon='\ue768' if self.font_icon else None)
+                                     padding=(30, 9), icon='▶' if LINUX else ('\ue768' if self.font_icon else None))
         self.play_button.pack(side='right', padx=(10, 22), pady=12)
         self.stop_button = self.pill(dock, _('Stop'), self.stop, background=PANEL, padding=(24, 9),
-                                     icon='\ue71a' if self.font_icon else None)
+                                     icon='■' if LINUX else ('\ue71a' if self.font_icon else None))
         self.stop_button.configure(state='disabled')
         self.stop_button.pack(side='right', pady=12)
         self.content = tk.Frame(right, bg=SURFACE)
         self.content.pack(fill='both', expand=True)
 
         self.pages, self.scrollers, self.page_cards = {}, {}, {}
+        if LINUX:
+            for button in ('<Button-4>', '<Button-5>'):
+                self.root.bind_all(button, self.on_wheel)
+                self.root.bind_class('TCombobox', button, self.on_wheel)
         self.root.bind_all('<MouseWheel>', self.on_wheel)
         self.root.bind_class('TCombobox', '<MouseWheel>', self.on_wheel)
         self.build_play()
@@ -1108,9 +1166,9 @@ class Launcher:
 
     def _nav_style(self, name, active=False, hover=False):
         if active:
-            bg, fg, icon = '#1e1710', TEXT, GOLD
+            bg, fg, icon = '#1c303d', TEXT, GOLD
         elif hover:
-            bg, fg, icon = '#120d09', TEXT, TEXT
+            bg, fg, icon = '#142632', TEXT, TEXT
         else:
             bg, fg, icon = BG, MUTED, MUTED
         self.nav_pills[name].configure(bg=bg)
@@ -1127,9 +1185,10 @@ class Launcher:
     def _card_hover(self, key):
         if self.card_hot == key:
             return
-        self.card_hot = key
-        for name in self.cards:
-            self.draw_card(name)
+        previous, self.card_hot = self.card_hot, key
+        for name in (previous, key):
+            if name in self.cards:
+                self.draw_card(name)
 
     def show(self, name):
         for page in self.pages.values():
@@ -1160,7 +1219,7 @@ class Launcher:
         head = tk.Frame(shell, bg=SURFACE)
         head.pack(fill='x', padx=self.px(22), pady=(self.px(14), self.px(8)))
         tk.Label(head, text=_('Library'), bg=SURFACE, fg=TEXT,
-                 font=('Segoe UI Semibold', 14)).pack(side='left')
+                 font=('DejaVu Sans', 14, 'bold')).pack(side='left')
         tk.Label(head, text=_('Double-click a cover to launch'), bg=SURFACE, fg=MUTED,
                  font=self.font_ui_sm).pack(side='right')
         cards = tk.Frame(shell, bg=SURFACE)
@@ -1185,10 +1244,12 @@ class Launcher:
         fullscreen = tk.Label(row, text=_('Fullscreen'), bg=SURFACE, fg=TEXT, font=self.font_ui, cursor='hand2')
         fullscreen.pack(side='left', padx=(self.px(10), 0))
         fullscreen.bind('<Button-1>', lambda _e: self.var('fullscreen').set(not self.var('fullscreen').get()))
-        self.pill(row, _('Add to Steam'), self.add_to_steam, background=SURFACE, padding=(14, 6)).pack(
-            side='left', padx=(self.px(24), 0))
-        self.pill(row, _('Desktop shortcut'), self.shortcut, background=SURFACE, padding=(14, 6)).pack(
-            side='left', padx=(self.px(8), 0))
+        if not LINUX:
+            self.pill(row, _('Add to Steam'), self.add_to_steam, background=SURFACE, padding=(14, 6)).pack(
+                side='left', padx=(self.px(24), 0))
+        if not CONTAINER:
+            self.pill(row, _('Desktop shortcut'), self.shortcut, background=SURFACE, padding=(14, 6)).pack(
+                side='left', padx=(self.px(8), 0))
         self.ready = tk.Label(shell, text='', bg=SURFACE, fg=MUTED, font=self.font_ui_sm,
                               wraplength=self.px(820), justify='left')
         self.ready.pack(anchor='w', padx=self.px(22), pady=(0, self.px(16)))
@@ -1236,8 +1297,13 @@ class Launcher:
         hot = key == self.card_hot
         inner_w, inner_h = self._tile_content_size(w, h)
         page = tuple(int(SURFACE[i:i + 2], 16) for i in (1, 3, 5))
-        wanted = (inner_w, inner_h, present, chosen, hot)
-        if self.card_images.get(key, (None,))[0] != wanted:
+        # Cache only the current dimensions. Hovering must not repeatedly resize the artwork.
+        size = (inner_w, inner_h, present)
+        if self.card_images.get(key, (None,))[0] != size:
+            self.card_images[key] = (size, {})
+        variants = self.card_images[key][1]
+        state = (chosen, hot and not chosen)
+        if state not in variants:
             image = None
             try:
                 from PIL import ImageTk
@@ -1247,9 +1313,9 @@ class Launcher:
                 image = ImageTk.PhotoImage(scene)
             except Exception:
                 image = None
-            self.card_images[key] = (wanted, image)
+            variants[state] = image
         card.delete('all')
-        image = self.card_images[key][1]
+        image = variants[state]
         if image:
             x = max(0, (w - image.width()) // 2)
             card.create_image(x, 0, image=image, anchor='nw')
@@ -1259,7 +1325,7 @@ class Launcher:
             label = _('Change image')
             box_w = max(self.px(108), len(label) * self.px(7))
             card.create_rectangle(w - box_w - self.px(12), self.px(12), w - self.px(12), self.px(42),
-                                  fill='#120d09', outline=GOLD_DIM, tags='edit_art')
+                                  fill='#142632', outline=GOLD_DIM, tags='edit_art')
             card.create_text(w - box_w // 2 - self.px(12), self.px(27), text=label, fill=TEXT,
                              font=self.font_ui_sm, tags='edit_art')
             card.tag_bind('edit_art', '<Button-1>', lambda _e, k=key: self.edit_launcher_art(
@@ -1269,7 +1335,7 @@ class Launcher:
         """Keep the header at the banner's 16:9 aspect ratio."""
         c = self.hero
         w = max(c.winfo_width(), 400)
-        h = max(self.px(160), min(self.px(230), int(w * 450 / 1600)))
+        h = max(self.px(160), min(self.px(214), int(w * 450 / 1600)))
         if int(c['height']) != h:
             c.configure(height=h)
         self.draw_hero()
@@ -1294,12 +1360,12 @@ class Launcher:
         info = self.info
         sub = (f"{info['id']}  ·  {_('version')} {info['version']}" if info
                else _('Set your game folder on the Game page'))
-        c.create_text(self.px(24), h - self.px(14), text=sub, anchor='sw', fill=GOLD,
-                      font=self.font_brand_sm)
-        c.create_text(w - self.px(24), h - self.px(14), text=f'{_(title)}  ·  {_(subtitle)}',
-                      anchor='se', fill='#f8eedb', font=self.font_brand_md)
-        label = _('Change image')
-        c.create_text(w - self.px(24), self.px(18), text=label, anchor='ne', fill='#d6c9ae',
+        x = self.px(36)
+        c.create_text(x, h - self.px(80), text=_(subtitle).upper(), anchor='sw', fill=GOLD,
+                      font=('DejaVu Sans', 10, 'bold'))
+        c.create_text(x, h - self.px(29), text=_(title), anchor='sw', fill=TEXT, font=self.font_brand_xl)
+        c.create_text(w - x, h - self.px(34), text=sub, anchor='se', fill=TEXT, font=self.font_ui_sm)
+        c.create_text(w - x, self.px(20), text=_('Change image'), anchor='ne', fill=TEXT,
                       font=self.font_ui_sm)
 
     def photo_collection_banner(self, width, height):
@@ -1382,6 +1448,8 @@ class Launcher:
     def build_display(self):
         f = self.page('display', _('Display'), _('How the game window is shown.'))
         self.check(f, 'fullscreen', _('Fullscreen'))
+        if LINUX:
+            self.check(f, 'open_graphics', _('Open graphics panel at launch') + '   ·   Insert / L3 + R3')
         self.row(f, _('Presentation'), self.choice(f, 'present_mode', PRESENT_MODES, 34),
                  _('Mailbox shows each frame as soon as it is ready without tearing; FIFO waits for the display.'))
         refresh = display_refresh_rate()
@@ -1409,6 +1477,7 @@ class Launcher:
         self.section(f, _('Anti-aliasing'))
         modes = ANTI_ALIASING + ([FSR411] if fsr411_assets() else []) + ([XESS] if xess_available() else [])
         self.row(f, _('Anti-aliasing'), self.choice(f, 'anti_aliasing', modes, 34),
+                 _('Smooths edges using motion vectors from the game.') if LINUX else
                  _('Temporal anti-aliasing at the games\' 1920 × 1080, with their own motion vectors: '
                    'smoother edges and less shimmering than the games\' own. DLSS needs a GeForce RTX; '
                    'FSR 4 runs best on a Radeon RX 7000/9000 or a GeForce RTX 40/50. '
@@ -1423,6 +1492,7 @@ class Launcher:
             hint += ' ' + _('Your display runs at {} Hz.').format(refresh)
         self.row(f, _('Frame generation'), self.choice(f, 'frame_generation', FRAME_GENERATION, 34), hint)
         self.row(f, _('Multiplier'), self.choice(f, 'frame_gen_multiplier', FRAME_GEN_MULTIPLIERS, 34),
+                 _('FSR 3 adds one frame between rendered frames.') if LINUX else
                  _('FSR 3 makes one frame (2×). DLSS makes up to three on a GeForce RTX 50 (4×), '
                    'one on an RTX 40.'))
         self.row(f, _('Low latency'), self.choice(f, 'low_latency', LOW_LATENCY, 34),
@@ -1573,7 +1643,8 @@ class Launcher:
             return
         self.root.bind_all('<KeyPress>', self.captured_key)
         self.root.bind_all('<ButtonPress>', self.captured_button)
-        self.poll_side_buttons(side_buttons())
+        if not LINUX:
+            self.poll_side_buttons(side_buttons())
 
     def poll_side_buttons(self, held):
         """Tk on Windows never reports the side buttons (XBUTTON1/2: no <Button-4/5> event), so they
@@ -1827,8 +1898,11 @@ class Launcher:
         holder = self.tk.Frame(card, bg=CARD)
         holder.grid(row=self.next_row(card), column=0, columnspan=2, sticky='w', pady=(12, 0))
         self.pill(holder, _('Clear shader cache'), self.clear_cache).pack(side='left')
-        self.pill(holder, _('Open the saves folder'),
-                  lambda: self.open_path(self.var('user_dir').get(), 'user_dir')).pack(side='left', padx=(8, 0))
+        if not CONTAINER:
+            self.pill(holder, _('Open the saves folder'),
+                      lambda: self.open_path(self.var('user_dir').get(), 'user_dir')).pack(side='left', padx=(8, 0))
+        if LINUX:
+            return
         self.section(f, _('Updates'))
         self.check(f, 'check_updates', _('Look for a new version when the launcher starts'))
         card = self.target(f)
@@ -1881,6 +1955,9 @@ class Launcher:
             ready = f"{info['title']} · {info['id']} · {_('version')} {info['version']}"
             if missing:
                 ready += '\n' + _('Not in this folder: ') + ', '.join(missing)
+        if info and not missing:
+            ready = (f"{s['frame_rate']} FPS    /    {s['present_mode']}    /    "
+                     f"{_('Anti-aliasing')}   {s['anti_aliasing'].upper()}")
         self.ready.configure(text=ready)
         if not self.process:
             title = next(t for k, t, _s, _e in GAMES if k == start)
@@ -2028,14 +2105,14 @@ class Launcher:
                 NAME, _('Could not save the input configuration: {}').format(error))
             return
         try:
-            self.process = subprocess.Popen(run_command(), cwd=PORT_DIR, env=env,
+            self.process = subprocess.Popen(run_command(), cwd=PORT_DIR, env=env, start_new_session=LINUX,
                                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                             stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
         except OSError as error:
             self.append(_('Could not start: {}').format(error) + '\n')
             self.process = None
             return
-        self.job = GameJob(self.process)
+        self.job = LinuxJob(self.process) if LINUX else GameJob(self.process)
         self.entered, self.last_problem, self.stopping = False, '', False
         threading.Thread(target=self.read_output, args=(self.process,), daemon=True).start()
         self.play_button.configure(state='disabled')
@@ -2137,7 +2214,13 @@ class Launcher:
         path = Path(path or DATA_DIR)
         if not path.exists():
             path.mkdir(parents=True, exist_ok=True)
-        os.startfile(str(path))
+        if LINUX:
+            try:
+                subprocess.Popen(['xdg-open', str(path.resolve())])
+            except OSError as error:
+                self.messagebox.showerror(NAME, str(error))
+        else:
+            os.startfile(str(path))
 
     # ---- updates -------------------------------------------------------------------------------
     def check_update(self, manual=False):
@@ -2315,7 +2398,15 @@ class Launcher:
         window.bind('<Escape>', lambda _event: window.destroy())
 
     def create_shortcut(self):
-        """Create the configured .lnk on the desktop."""
+        """Create a desktop entry for the current platform."""
+        if LINUX:
+            from linux_desktop import create_entry
+            try:
+                path = create_entry(self.app, PORT_DIR, CONFIG_DIR)
+                self.messagebox.showinfo(NAME, str(path))
+            except (OSError, ValueError) as error:
+                self.messagebox.showerror(NAME, str(error))
+            return
         if FROZEN:
             target, arguments, icon = sys.executable, '', f'{sys.executable},0'
         else:
@@ -2495,6 +2586,23 @@ class Launcher:
         self.root.destroy()
 
 
+class LinuxJob:
+    """The launcher starts run.py in a dedicated session shared by its children."""
+
+    def __init__(self, process):
+        self.pid = process.pid
+
+    def terminate(self):
+        try:
+            os.killpg(self.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        return True
+
+    def close(self):
+        pass
+
+
 class GameJob:
     """A Windows job holding run.py and everything it starts (the game, the next game of the
     collection, an in-game restart), so Stop ends all of them."""
@@ -2523,7 +2631,8 @@ def terminate_process_tree(process):
     """Stop a launcher process and every child when its Windows job is unavailable."""
     if process.poll() is not None:
         return
-    taskkill = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/taskkill.exe'
+    from pathlib import PureWindowsPath
+    taskkill = PureWindowsPath(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32/taskkill.exe'
     result = subprocess.run([str(taskkill), '/PID', str(process.pid), '/T', '/F'],
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, creationflags=NO_WINDOW, timeout=10)
@@ -2621,11 +2730,11 @@ def main():
     args = sys.argv[1:]
     if args and args[0] in ('--run', '--script'):
         sys.exit(run_role(args))
-    if args[:1] == ['--install-update'] and len(args) == 3:
+    if not LINUX and args[:1] == ['--install-update'] and len(args) == 3:
         sys.exit(install_update(args[1], args[2]))
     if FROZEN and UPDATE_DIR not in PORT_DIR.parents:
         shutil.rmtree(UPDATE_DIR, ignore_errors=True)  # what a finished update left behind
-    settings = {**APP_DEFAULTS, **load_json(CONFIG_FILE, {})}
+    settings = launcher_settings()
     if '--play' in args and game_available(settings, settings['start']):
         sys.exit(play_without_window(settings))
     try:

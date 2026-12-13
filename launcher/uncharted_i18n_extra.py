@@ -1,8 +1,12 @@
+# Modified for the Fedora Linux fork on 2026-12-13. See README.md.
 """Uncharted-specific launcher texts not shared with the Bloodborne launcher."""
 
 
 EXTRA_TRANSLATIONS = {
     'de': {
+        'Open graphics panel at launch': 'Grafikeinstellungen beim Start öffnen',
+        'Smooths edges using motion vectors from the game.': 'Glättet Kanten mit den Bewegungsvektoren des Spiels.',
+        'FSR 3 adds one frame between rendered frames.': 'FSR 3 fügt zwischen zwei berechneten Bildern ein Zwischenbild ein.',
         'AMD RCAS after FSR 1 (only while the image is enlarged).':
         'AMD RCAS nach FSR 1 (nur wenn das Bild vergrößert wird).',
         'Anti-aliasing': 'Kantenglättung',
@@ -101,6 +105,9 @@ EXTRA_TRANSLATIONS = {
         'version {}': 'Version {}',
     },
     'it': {
+        'Open graphics panel at launch': 'Apri il pannello grafico all’avvio',
+        'Smooths edges using motion vectors from the game.': 'Smussa i bordi con i vettori di movimento del gioco.',
+        'FSR 3 adds one frame between rendered frames.': 'FSR 3 aggiunge un fotogramma tra quelli renderizzati.',
         'AMD RCAS after FSR 1 (only while the image is enlarged).':
         "AMD RCAS dopo FSR 1 (solo quando l'immagine viene ingrandita).",
         'Anti-aliasing': 'Antialiasing',
@@ -199,6 +206,9 @@ EXTRA_TRANSLATIONS = {
         'version {}': 'versione {}',
     },
     'ja': {
+        'Open graphics panel at launch': '起動時にグラフィック設定を開く',
+        'Smooths edges using motion vectors from the game.': 'ゲームのモーションベクトルを使って輪郭を滑らかにします。',
+        'FSR 3 adds one frame between rendered frames.': 'FSR 3 は描画されたフレームの間に1フレームを追加します。',
         'AMD RCAS after FSR 1 (only while the image is enlarged).':
         'FSR 1 適用後の AMD RCAS（画像を拡大する場合のみ）。',
         'Anti-aliasing': 'アンチエイリアス',

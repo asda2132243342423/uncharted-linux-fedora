@@ -1,3 +1,34 @@
+# Uncharted for Linux · Fedora edition
+
+This unofficial fork is based on [SuperMedo’s Uncharted PC port](https://github.com/Supermedo/uncharted_pc/tree/8b6877be074c27a594eaa5172e98d4992d516759) by Mohammed Albarghouthi. It reuses the upstream launcher, original launcher artwork, Vulkan renderer and existing Linux code.
+
+## Fedora 45 quick start
+
+This fork distributes source code. You need your own extracted copy of the collection, x86-64 Linux, X11 or XWayland and a Vulkan 1.3 driver.
+
+```bash
+git clone --recurse-submodules https://github.com/asda2132243342423/uncharted-linux-fedora.git
+cd uncharted-linux-fedora
+sudo dnf install $(cat fedora-packages.txt)
+BB_JOBS=6 BB_LTO=OFF bash build.sh
+./Uncharted.sh
+```
+
+Choose the collection folder on **Game**, then select a cover on **Play**. Press **Insert** for graphics settings. The **Display** page offers 720p and 900p alongside the original resolutions. Start at 1080p and compare on your hardware.
+
+### Changes made on 13 December 2026
+
+- Fedora build fixes and Linux process management for Play, Stop and restart.
+- Updated graphics overlay, desktop shortcuts and a cache for cover images.
+- Faster preparation of cached trophy and content data.
+- Optional Podman launcher tested on Fedora. Arch Linux and Ubuntu hosts remain unverified.
+
+See the [Linux setup guide](LINUX.md) and [Fedora test results](LINUX-TESTS.md). Game files and updates are not included. This project is independent of Sony and Naughty Dog.
+
+The port follows [GPL v2 or later](LICENSE). Third-party components retain their own licenses. The original README and credits follow. The download link in that section is for Windows.
+
+---
+
 # Uncharted: The Nathan Drake Collection for Windows
 
 **Uncharted 1, 2 and 3 from the PS4 collection running natively on Windows 10 and 11, by [SuperMedo](https://github.com/Supermedo).** Mohammed Albarghouthi

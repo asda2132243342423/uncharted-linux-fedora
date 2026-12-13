@@ -1,3 +1,4 @@
+# Modified for the Fedora Linux fork on 2026-12-13. See README.md.
 out/
 __pycache__/
 user/
@@ -28,3 +29,12 @@ patches.json
 !launcher/bloodborne.png
 # Official cover art: local only, never in the repository or a release
 launcher/art/
+
+# Linux launcher settings, local packages and extracted game data
+/input.ini
+/games/
+*.pkg
+*.prx
+*.psarc
+/eboot.bin
+/big*-ps4_Shipping.elf
