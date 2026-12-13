@@ -19,3 +19,42 @@ jobs:
           name: Android-Device-Probe
           path: dist/Uncharted-Android-0.2-preview.apk
           if-no-files-found: error
+  smoke:
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ['26', '37.0']
+    steps:
+      - name: Fetch this run's APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n Android-Device-Probe
+      - name: Launch collection inspector on Android
+        env:
+          API: ${{ matrix.api }}
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          image="system-images;android-$API;default;x86_64"
+          sdkmanager "$image" "emulator" > /tmp/sdk.log || { tail /tmp/sdk.log; exit 1; }
+          echo no | avdmanager create avd --name test --package "$image" --force
+          sudo chown "$USER" /dev/kvm
+          emulator -avd test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
+          trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          adb install Uncharted-Android-0.2-preview.apk
+          adb shell am start -W -n org.unchartedlinux.probe/.Probe
+          sleep 6
+          adb shell uiautomator dump /sdcard/ui.xml
+          adb exec-out cat /sdcard/ui.xml > ui.xml
+          grep -q "Ordner auswählen" ui.xml || { adb logcat -d -b crash; cat ui.xml; exit 1; }
+          grep -q "Grafik" ui.xml
+          adb shell pidof org.unchartedlinux.probe
