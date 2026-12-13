@@ -43,11 +43,19 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           image="system-images;android-$API;default;x86_64"
           sdkmanager "$image" "emulator" > /tmp/sdk.log || { tail /tmp/sdk.log; exit 1; }
-          echo no | avdmanager create avd --name test --package "$image" --force
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name test --package "$image" --device pixel_4 --force --path "$ANDROID_AVD_HOME/test.avd"
+          test -s "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-%s\n' "$ANDROID_AVD_HOME" "$API" > "$ANDROID_AVD_HOME/test.ini"
+          emulator -list-avds | grep -x test
           sudo chown "$USER" /dev/kvm
-          emulator -avd test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &
+          emulator -avd test -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader > /tmp/emu.log 2>&1 &
+          emupid=$!
           trap 'tail -20 /tmp/emu.log; adb emu kill || true' EXIT
-          timeout 240 adb wait-for-device
+          sleep 5
+          kill -0 "$emupid"
+          timeout 100 adb wait-for-device
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell input keyevent 82
           adb install Uncharted-Android-0.2-preview.apk
