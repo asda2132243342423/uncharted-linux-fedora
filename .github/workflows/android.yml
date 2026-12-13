@@ -17,7 +17,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Android-Device-Probe
-          path: dist/Uncharted-Android-0.2-preview.apk
+          path: dist/Uncharted-Android-0.3-preview.apk
           if-no-files-found: error
   smoke:
     needs: apk
@@ -58,7 +58,7 @@ jobs:
           timeout 100 adb wait-for-device
           timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
           adb shell input keyevent 82
-          adb install Uncharted-Android-0.2-preview.apk
+          adb install Uncharted-Android-0.3-preview.apk
           adb shell am start -W -n org.unchartedlinux.probe/.Probe
           sleep 6
           adb shell uiautomator dump /sdcard/ui.xml

@@ -11,6 +11,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.widget.*;
@@ -22,11 +23,13 @@ public final class Probe extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private LinearLayout column;
     private TextView gpu, files, usage;
-    private Button pick, forget, measure;
+    private Button pick, archive, forget, measure;
+    private boolean packed;
     private SharedPreferences prefs;
     private Uri selected;
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static native String runVulkan();
+    private static native String loadImage(int fd, int index);
 
     private TextView line(String value, int size, int color) {
         TextView view = new TextView(this);
@@ -57,11 +60,11 @@ public final class Probe extends Activity {
         prefs = getPreferences(MODE_PRIVATE);
         scroll.addView(column);
         setContentView(scroll);
-        line("ANDROID    /    VORSCHAU  0.2", 14, 0xffffc464);
+        line("ANDROID    /    VORSCHAU  0.3", 14, 0xffffc464);
         line("Uncharted", 36, 0xffeff3f6).setTypeface(Typeface.SERIF, Typeface.BOLD);
-        line("Lokale Prüfung von Sammlung und Grafik. Spiele lassen sich noch nicht starten.", 16, 0xffb7cad9);
+        line("Grafik- und Ladetest für die drei Spielprogramme. Der Spielstart ist noch nicht verfügbar.", 16, 0xffb7cad9);
         line("SAMMLUNG", 14, 0xffffc464);
-        files = line("Wähle den entpackten Ordner mit eboot.bin. Die App liest die Dateien am Speicherort und legt keine Kopie an.", 16, 0xffeff3f6);
+        files = line("Wähle den Ordner mit eboot.bin oder ein eigenes Zstd-SquashFS-Abbild. Die Daten bleiben am Speicherort.", 16, 0xffeff3f6);
         pick = button("Ordner auswählen", true);
         pick.setOnClickListener(v -> {
             try {
@@ -72,13 +75,24 @@ public final class Probe extends Activity {
                 files.setText("Keine System-App zur Ordnerauswahl gefunden.");
             }
         });
+        archive = button("Komprimiertes Abbild öffnen", false);
+        archive.setOnClickListener(v -> {
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, true), 2);
+            } catch (android.content.ActivityNotFoundException e) {
+                files.setText("Keine System-App zur Dateiauswahl gefunden.");
+            }
+        });
         usage = line("", 15, 0xffb7cad9);
         measure = button("Speicherbedarf ermitteln", false);
         measure.setOnClickListener(v -> measureFolder());
         forget = button("Verknüpfung entfernen", false);
         forget.setOnClickListener(v -> {
             release(selected);
-            prefs.edit().remove("tree").apply();
+            prefs.edit().remove("tree").remove("packed").apply();
             selected = null;
             files.setText("Ordner getrennt. Alle Dateien sind unverändert.");
             usage.setText("");
@@ -101,7 +115,8 @@ public final class Probe extends Activity {
         String saved = prefs.getString("tree", null);
         if (saved != null) {
             selected = Uri.parse(saved);
-            load(selected, false);
+            packed = prefs.getBoolean("packed", false);
+            load(selected, false, packed);
         }
     }
 
@@ -119,11 +134,12 @@ public final class Probe extends Activity {
 
     private void controls(boolean busy) {
         pick.setEnabled(!busy);
+        archive.setEnabled(!busy);
         pick.setText(selected == null ? "Ordner auswählen" : "Ordner wechseln");
         measure.setEnabled(!busy);
         forget.setEnabled(!busy);
         int visibility = selected == null ? View.GONE : View.VISIBLE;
-        measure.setVisibility(visibility);
+        measure.setVisibility(packed ? View.GONE : visibility);
         forget.setVisibility(visibility);
     }
 
@@ -136,34 +152,35 @@ public final class Probe extends Activity {
         }
     }
 
-    private void load(Uri tree, boolean remember) {
+    private void load(Uri tree, boolean remember, boolean isArchive) {
         controls(true);
         String previous = files.getText().toString();
-        files.setText("Ordner wird geprüft …");
+        files.setText("Programmsegmente werden geladen …");
         worker.execute(() -> {
             try {
-                String result = inspect(tree);
+                String result = isArchive ? inspectArchive(tree) : inspect(tree);
                 runOnUiThread(() -> {
                     if (isDestroyed() || isFinishing()) return;
                     usage.setText("");
                     if (remember) {
                         try {
                             getContentResolver().takePersistableUriPermission(tree, READ);
-                            prefs.edit().putString("tree", tree.toString()).apply();
+                            prefs.edit().putString("tree", tree.toString()).putBoolean("packed", isArchive).apply();
                         } catch (SecurityException e) {
-                            prefs.edit().remove("tree").apply();
+                            prefs.edit().remove("tree").remove("packed").apply();
                             usage.setText("Nur für diese Sitzung verfügbar.");
                         }
                         if (!tree.equals(selected)) release(selected);
                     }
                     selected = tree;
+                    packed = isArchive;
                     files.setText(result);
                     controls(false);
                 });
             } catch (IOException | RuntimeException e) {
                 runOnUiThread(() -> {
-                    files.setText(remember ? previous : "Gespeicherter Ordner nicht erreichbar.");
-                    usage.setText("Bitte einen lesbaren Ordner mit eboot.bin wählen.");
+                    files.setText(remember ? previous : "Gespeicherte Sammlung nicht erreichbar.");
+                    usage.setText(isArchive ? "Eigenes, lesbares Zstd-SquashFS-Abbild mit eboot.bin im Hauptverzeichnis wählen." : "Bitte einen lesbaren Ordner mit eboot.bin wählen.");
                     controls(false);
                 });
             }
@@ -225,12 +242,44 @@ public final class Probe extends Activity {
         return names;
     }
 
+    private String testProgram(Uri uri, int index) throws IOException {
+        try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+            if (file == null) throw new IOException();
+            return loadImage(file.getFd(), index);
+        } catch (UnsatisfiedLinkError e) {
+            throw new IOException("Native Bibliothek nicht verfügbar", e);
+        }
+    }
+
+    private String inspectArchive(Uri uri) throws IOException {
+        StringBuilder text = new StringBuilder("Zstd · SquashFS");
+        try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+            if (file == null) throw new IOException();
+            long size = file.getStatSize();
+            if (size >= 0) text.append(" · ").append(Formatter.formatFileSize(this, size));
+        }
+        boolean any = false;
+        for (int i = 0; i < 3; i++) {
+            String result = testProgram(uri, i);
+            any |= result.contains("Segmente im RAM");
+            text.append("\n\nUncharted ").append(i + 1).append("\n").append(result);
+        }
+        if (!any) throw new IOException("Keine startfähige Programmdatei");
+        return text.toString();
+    }
+
     private String inspect(Uri tree) throws IOException {
         Map<String,String> names = list(tree, DocumentsContract.getTreeDocumentId(tree));
         if (!names.containsKey("eboot.bin")) throw new IOException();
         StringBuilder text = new StringBuilder();
-        for (String file : new String[]{"eboot.bin", "big2-ps4_Shipping.elf", "big3-ps4_Shipping.elf"})
-            text.append(names.containsKey(file) ? "✓  " : "Fehlt  ").append(file).append("\n");
+        String[] programs = {"eboot.bin", "big2-ps4_Shipping.elf", "big3-ps4_Shipping.elf"};
+        for (int i = 0; i < programs.length; i++) {
+            String id = names.get(programs[i]);
+            text.append("Uncharted ").append(i + 1).append("\n");
+            if (id == null) text.append("Programmdatei fehlt");
+            else text.append(testProgram(DocumentsContract.buildDocumentUriUsingTree(tree, id), -1));
+            text.append("\n\n");
+        }
         if (!names.containsKey("sce_sys")) return text + "sce_sys fehlt";
         String sfo = list(tree, names.get("sce_sys")).get("param.sfo");
         if (sfo == null) return text + "param.sfo fehlt";
@@ -251,8 +300,8 @@ public final class Probe extends Activity {
 
     @Override protected void onActivityResult(int request, int code, Intent data) {
         super.onActivityResult(request, code, data);
-        if (request != 1 || code != RESULT_OK || data == null || data.getData() == null) return;
-        load(data.getData(), true);
+        if ((request != 1 && request != 2) || code != RESULT_OK || data == null || data.getData() == null) return;
+        load(data.getData(), true, request == 2);
     }
     @Override protected void onDestroy() {
         worker.shutdownNow();

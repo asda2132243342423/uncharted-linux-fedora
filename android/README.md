@@ -1,9 +1,25 @@
-# Android device probe
+# Android 0.3 · ARM64 image loader
 
-This experimental APK runs the Vulkan buffer test and reads the collection folder layout and SFO metadata locally. No network permission or game files are required for the GPU check. The app does not load or run games. The PC loader executes x86-64 instructions directly, including AVX, and uses Linux signal contexts. ARM64 phones need CPU translation and an Android graphics, audio and input backend before gameplay is possible.
+This preview maps the plaintext program segments for each title into non-executable memory, checks the entry point and releases the memory. It also runs a Vulkan readback test. It **cannot play the games**. The Linux runner still depends on x86-64 instructions, runtime imports, Linux signal contexts and a desktop renderer.
 
-Choose **Ordner auswählen** and grant read access to an extracted collection containing `eboot.bin`. The app remembers the folder when the provider supports persistent grants. **Speicherbedarf ermitteln** sums file sizes using directory metadata. **Verknüpfung entfernen** removes the saved link and releases access. Game files stay in place and are never compressed or copied. This APK is a collection inspector, with no playable runtime.
+## Open your own collection
 
-Build on Linux with JDK 17, Android SDK platform 37, build tools 37.0.0 and an NDK with 16 KiB page support. Set ANDROID_HOME and ANDROID_NDK_HOME, then run `bash android/build.sh`. Each build generates a temporary debug signing key. Reinstall when switching builds. The APK supports Android 8 or later (minimum API 26, target API 37) on arm64-v8a and x86_64.
+- For an extracted collection select **Ordner auswählen** and choose the directory containing `eboot.bin`.
+- For a local SquashFS 4 image with Zstandard compression, choose **Komprimiertes Abbild öffnen**. The reader opens the image via a seekable Android file descriptor. It reads program segments directly and never extracts the whole archive. Use only a trusted image you made yourself.
+- The system picker must expose a local, seekable file. Some cloud providers only support streams. External storage must support files larger than 4 GiB. Permission is saved when the provider allows it. **Verknüpfung entfernen** releases access without deleting any files.
 
-Based on the Vulkan smoke test and collection metadata parser from [SuperMedo's project](https://github.com/Supermedo/uncharted_pc). See the repository LICENSE.
+To create the image on Fedora install `squashfs-tools`. Run the following in the directory containing your own extracted collection. Use a new destination outside the source.
+
+```bash
+test ! -e collection.squashfs && mksquashfs CUSA02320 collection.squashfs -noappend -comp zstd -Xcompression-level 5 -processors 6 -b 1M -no-xattrs -all-root
+```
+
+The root of the image should contain the executable files and game directories directly. The image is a second, read-only copy. Keep the originals until you have verified the contents and have a backup.
+
+## Build and verification
+
+Build on Linux with JDK 17, Android SDK platform 37.0, build tools 37.0.0, an NDK with 16 KiB page support, curl, tar and zip. Set ANDROID_HOME and ANDROID_NDK_HOME, then run `bash android/build.sh`. The build verifies the pinned source archives of [Squashfuse 0.6.5](https://github.com/vasi/squashfuse/tree/0.6.5) and [Zstandard 1.6.0](https://github.com/facebook/zstd/tree/v1.6.0) before compiling their readers. Licenses are included under assets. Each build uses a temporary debug signing key. An older preview may need to be uninstalled. Minimum API 26, target API 37. Includes arm64-v8a and x86_64.
+
+On Fedora with QEMU user-mode ARM64 emulation, the native loader mapped all three executables from an extracted CUSA02320 version 01.02 and directly from a compressed image. For each title the SHA-256 digest of the memory image matched the corresponding Linux preparation output before linking. This tests program loading, not execution or physical phone compatibility. No game files are included.
+
+Based on the Vulkan smoke test and plaintext image handling in [SuperMedo's project](https://github.com/Supermedo/uncharted_pc). See the repository LICENSE.
