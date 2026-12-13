@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 sdk=${ANDROID_HOME:?Set ANDROID_HOME}
 tools=$sdk/build-tools/37.0.0
-jar=$sdk/platforms/android-37/android.jar
+jar=$sdk/platforms/android-37.0/android.jar
 bin=${ANDROID_NDK_HOME:?Set ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin
 dir=$(mktemp -d)
 trap 'rm -rf -- "$dir"' EXIT
