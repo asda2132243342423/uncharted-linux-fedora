@@ -12,9 +12,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - run: sdkmanager "platforms;android-37" "build-tools;37.0.0"
       - run: bash android/build.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Android-Device-Probe
-          path: dist/Uncharted-Android-Probe.apk
+          path: dist/Uncharted-Android-0.2-preview.apk
           if-no-files-found: error
