@@ -313,7 +313,7 @@ def run_command():
 def launcher_settings():
     settings = {**APP_DEFAULTS, **load_json(CONFIG_FILE, {})}
     local = PORT_DIR.parent / 'games' / 'CUSA02320'
-    if LINUX and not settings['game_dir'] and (local / 'eboot.bin').is_file():
+    if LINUX and (CONTAINER or not settings['game_dir']) and (local / 'eboot.bin').is_file():
         settings['game_dir'] = str(local)
     return settings
 
@@ -2748,7 +2748,9 @@ def main():
         root = TkinterDnD.Tk()
     except (ImportError, tk.TclError):
         root = tk.Tk()
-    Launcher(root, tk, ttk, filedialog, messagebox)
+    app = Launcher(root, tk, ttk, filedialog, messagebox)
+    if LINUX and not CONTAINER and '--choose-game' in args:
+        app.show('game')
     root.mainloop()
 
 

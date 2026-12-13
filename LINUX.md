@@ -4,7 +4,7 @@ This fork is based on [Supermedo/uncharted_pc](https://github.com/Supermedo/unch
 
 ## AppImage
 
-Make the download executable and run it from a terminal. See [the release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/tag/v1.0.0-beta) for commands. The AppImage uses system libraries when available. Set `UC_USE_PODMAN=1` to force the portable mode. Install zenity or kdialog for its folder picker, or set `BB_GAME_DIR`. Both AppImage modes default to `~/.local/share/uncharted-native` for saves. Native mode uses the host launcher settings. Podman keeps a separate configuration in the data directory. Desktop shortcut creation is available in the source installation.
+Make the download executable and run it from a terminal. See [the release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/tag/v1.0.1) for commands. The AppImage uses system libraries when available. Set `UC_USE_PODMAN=1` to force the portable mode. Install zenity or kdialog for its folder picker, or set `BB_GAME_DIR`. Both AppImage modes default to `~/.local/share/uncharted-native` for saves. Native mode uses the host launcher settings. Podman keeps a separate configuration in the data directory. Desktop shortcut creation is available in the source installation.
 
 ## Start after building on Fedora 45
 
@@ -50,7 +50,7 @@ Extract the archive into a writable directory and run these commands from inside
 BB_GAME_DIR="/path/to/the/extracted/collection" ./Play-Linux.sh
 ```
 
-The default game path is `../games/CUSA02320`. The wrapper mounts that directory read-only and stores portable settings and saves in `~/.local/share/uncharted-native` by default. Set `UC_STATE_DIR` to an absolute path for separate test saves. The container has no network access at run time. It shares the X display and the audio socket. Only use trusted game files. Use the normal Fedora launcher for desktop shortcuts and access to host folders.
+The Podman picker stores the absolute folder path in `$XDG_CONFIG_HOME/uncharted-launcher/podman-game-dir` (normally under `~/.config`). It checks for `eboot.bin` on each launch. A missing folder triggers a new prompt. Cancelling leaves the previous choice intact. Pass `--choose-game` to select another folder or set `BB_GAME_DIR` for one run only. The unpacked archive also checks `../games/CUSA02320` on first use. Native mode stores the selection in its existing settings and `--choose-game` opens the Game page. The wrapper mounts that directory read-only and stores portable settings and saves in `~/.local/share/uncharted-native` by default. Set `UC_STATE_DIR` to an absolute path for separate test saves. The container has no network access at run time. It shares the X display and the audio socket. Only use trusted game files. Use the normal Fedora launcher for desktop shortcuts and access to host folders.
 
 Use **Display → Open graphics panel at launch** or press **Insert** during play. The gamepad shortcut is L3 + R3. The displayed FPS setting is the target rate. Actual rates are available in the in-game counter.
 
