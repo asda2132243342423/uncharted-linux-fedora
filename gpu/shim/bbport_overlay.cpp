@@ -151,7 +151,11 @@ void Checkbox(const char* label, std::atomic<bool>& value) {
 
 void Slider(const char* label, std::atomic<float>& value, float lo, float hi) {
     float v = value;
-    const bool changed = ImGui::SliderFloat(label, &v, lo, hi, "%.2f");
+    ImGui::PushID(label);
+    ImGui::Text("%s    %.2f", label, v);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    const bool changed = ImGui::SliderFloat("##value", &v, lo, hi, "");
+    ImGui::PopID();
     Store(value, v, changed);
 }
 
@@ -188,38 +192,106 @@ void Quit() {
 }
 
 void Hint(const char* text) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    if (ImGui::BeginItemTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled)
+        || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible)) {
+        ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(std::min(ImGui::GetFontSize() * 26.0f,
+                                        ImGui::GetMainViewport()->WorkSize.x * 0.75f));
         ImGui::TextUnformatted(text);
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();
     }
 }
 
-void Menu() {
-    auto& s = BbSettings::Get();
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + 40.0f * base_scale,
-                                   viewport->WorkPos.y + 40.0f * base_scale),
-                            ImGuiCond_Appearing);
-    ImGui::SetNextWindowSize(ImVec2(std::min(viewport->WorkSize.x * 0.94f, 640.0f * base_scale),
-                                    viewport->WorkSize.y * 0.86f), ImGuiCond_Appearing);
-    bool keep_open = true;
-    if (!ImGui::Begin("UNCHARTED    /    Graphics      [Insert or L3 + R3]", &keep_open,
-                      ImGuiWindowFlags_NoCollapse)) {
-        ImGui::End();
-        return;
-    }
-    ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), "%.0f FPS    /    %.1f ms", frame_ms_avg > 0.0f ? 1000.0f / frame_ms_avg : 0.0f,
-                frame_ms_avg);
+bool Choice(const char* label, const char* preview) {
+    ImGui::TextUnformatted(label);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    const std::string id = std::string("##") + label;
+    return ImGui::BeginCombo(id.c_str(), preview);
+}
 
-    ImGui::SeparatorText("Temporal upscaler");
+void DisplayOptions() {
+    auto& s = BbSettings::Get();
+    static const char* outputs[] = {"1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160"};
+    int output = s.output_res;
+    if (Choice("Output resolution", outputs[output])) {
+        for (int i = 0; i < BbSettings::OutputCount; ++i) {
+            if (ImGui::Selectable(outputs[i], i == output)) {
+                Store(s.output_res, i, true);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (BbSettings::FixedRenderSession()) {
+        Hint("Size of the finished frame and the UI. The preset sets the scene size relative to "
+             "the output: 4K Performance = 1920x1080. Applies after restarting the game.");
+    } else {
+        Hint("The size of the finished frame and UI changes at the next frame boundary. "
+             "The preset sets the scene size relative to the output: 4K Performance = 1920x1080. "
+             "Changing it resets FSR's history and may cause a short pause.");
+    }
+    static const char* live_modes[] = {"Auto (by GPU)", "Off (faster)", "On"};
+    int live = s.live_resolution + 1;
+    if (Choice("Live resolution changes", live_modes[live])) {
+        for (int i = 0; i < 3; ++i) {
+            if (ImGui::Selectable(live_modes[i], i == live)) {
+                Store(s.live_resolution, i - 1, true);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    Hint("On: output resolution and preset change without a restart, but the game's post-processing "
+         "stays at 1080p, noticeably slower on the Steam Deck and older GPUs. "
+         "Off: everything renders at the preset's size, changes need a restart. Auto turns "
+         "it on for strong discrete GPUs. Applies after restarting the game.");
+    ImGui::Separator();
+    static const char* frame_gens[] = {"Off", "FSR 3 (any GPU)",
+                                       "DLSS (RTX 40/50)"};
+    const int frame_gen = s.frame_gen;
+    if (Choice("Frame generation", frame_gens[frame_gen])) {
+        for (int i = 0; i < BbSettings::FrameGenCount; ++i) {
+            const bool supported = i != BbSettings::FrameGenDlss || s.dlssg_max_multiplier > 1;
+            ImGui::BeginDisabled(!supported);
+            if (ImGui::Selectable(frame_gens[i], i == frame_gen)) {
+                Store(s.frame_gen, i, true);
+            }
+            ImGui::EndDisabled();
+            if (!supported) {
+                Hint("Unavailable on this GPU or runtime.");
+            }
+        }
+        ImGui::EndCombo();
+    }
+    Hint("Frames between two game frames: 60 FPS on screen becomes 120. Needs Mailbox or "
+         "Immediate presentation and a monitor with that refresh rate. Adds a little input "
+         "latency. Menus and videos are not generated.");
+    const int max_multiplier = s.frame_gen == BbSettings::FrameGenDlss ? s.dlssg_max_multiplier.load() : 2;
+    if (s.frame_gen != BbSettings::FrameGenOff && max_multiplier > 2) {
+        int multiplier = std::clamp(s.frame_gen_multiplier.load(), 2, max_multiplier);
+        ImGui::Text("Multiplier    %dx", multiplier);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::SliderInt("##multiplier", &multiplier, 2, max_multiplier, ""))
+            Store(s.frame_gen_multiplier, multiplier, true);
+    } else if (s.frame_gen != BbSettings::FrameGenOff && max_multiplier == 2) {
+        ImGui::TextDisabled("Multiplier    2x");
+    }
+    if (const char* problem = s.frame_gen_problem.load()) {
+        ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.3f, 1.0f), "%s", problem);
+    }
+
+
+    ImGui::Separator();
+    Checkbox("Show FPS during play", s.show_fps);
+    ImGui::Spacing();
+    ImGui::TextDisabled("Insert or L3 + R3 to toggle this panel.");
+}
+
+void QualityOptions() {
+    auto& s = BbSettings::Get();
     static const char* upscalers[] = {"Off", "FSR 3.1", "FSR 4 (INT8)", "FSR 4.1.1 (INT8)",
-                                     "TAA (native anti-aliasing)", "DLSS (NVIDIA RTX)", "XeSS (Intel)"};
+                                     "Native TAA", "DLSS (NVIDIA RTX)", "XeSS (Intel)"};
     int upscaler = s.upscaler;
-    if (ImGui::BeginCombo("Upscaler", upscalers[upscaler])) {
+    if (Choice("Upscaler", upscalers[upscaler])) {
         for (int i = 0; i < BbSettings::UpscalerCount; ++i) {
             const bool supported = i == BbSettings::UpscalerFsr4 ? s.fsr4_supported.load()
                 : i == BbSettings::UpscalerFsr411 ? s.fsr411_supported.load()
@@ -231,8 +303,7 @@ void Menu() {
             }
             ImGui::EndDisabled();
             if (!supported) {
-                ImGui::SameLine();
-                ImGui::TextDisabled("— not supported by this GPU");
+                Hint("Unavailable on this GPU or runtime.");
             }
         }
         ImGui::EndCombo();
@@ -273,13 +344,13 @@ void Menu() {
     char preset_label[64];
     std::snprintf(preset_label, sizeof(preset_label), "%s (x%.1f)", BbSettings::PresetName(preset),
                   BbSettings::PresetScale(preset));
-    if (ImGui::BeginCombo("Preset", preset_label)) {
+    if (Choice("Preset", preset_label)) {
         for (int i = 0; i < BbSettings::PresetCount; ++i) {
             char label[64];
             const float scale = BbSettings::PresetScale(i);
             const int output = s.output_res;
-            std::snprintf(label, sizeof(label), "%s (x%.1f, render %dx%d)",
-                          BbSettings::PresetName(i), scale,
+            std::snprintf(label, sizeof(label), "%s  /  %dx%d",
+                          BbSettings::PresetName(i),
                           int(std::lround(BbSettings::OutputWidths[output] / scale / 2) * 2),
                           int(std::lround(BbSettings::OutputHeights[output] / scale / 2) * 2));
             if (ImGui::Selectable(label, i == preset)) {
@@ -322,6 +393,15 @@ void Menu() {
     Hint("Each frame the scene shifts by a fraction of a pixel, and the upscaler gathers more "
          "detail from several frames. Without it you only get history-based smoothing.");
 
+    ImGui::EndDisabled();
+}
+
+void EffectOptions() {
+    auto& s = BbSettings::Get();
+    if (s.upscaler == BbSettings::UpscalerOff)
+        ImGui::TextWrapped("Enable an upscaler under Quality to adjust effects.");
+    ImGui::BeginDisabled(s.upscaler == BbSettings::UpscalerOff);
+    const bool taa = s.upscaler == BbSettings::UpscalerTaa;
     ImGui::SeparatorText("Reactive mask");
     ImGui::BeginDisabled(taa);
     Checkbox("Enable mask", s.reactive);
@@ -351,102 +431,78 @@ void Menu() {
          "as still, which causes trails.");
     ImGui::EndDisabled(); // upscaler off
 
-    ImGui::SeparatorText("Frame generation");
-    static const char* frame_gens[] = {"Off", "FSR 3 (any GPU)",
-                                       "DLSS (NVIDIA RTX 40/50)"};
-    const int frame_gen = s.frame_gen;
-    if (ImGui::BeginCombo("Frame generation", frame_gens[frame_gen])) {
-        for (int i = 0; i < BbSettings::FrameGenCount; ++i) {
-            const bool supported = i != BbSettings::FrameGenDlss || s.dlssg_max_multiplier > 1;
-            ImGui::BeginDisabled(!supported);
-            if (ImGui::Selectable(frame_gens[i], i == frame_gen)) {
-                Store(s.frame_gen, i, true);
-            }
-            ImGui::EndDisabled();
-            if (!supported) {
-                ImGui::SameLine();
-                ImGui::TextDisabled("— not supported by this GPU");
-            }
-        }
-        ImGui::EndCombo();
-    }
-    Hint("Frames between two game frames: 60 FPS on screen becomes 120. Needs Mailbox or "
-         "Immediate presentation and a monitor with that refresh rate. Adds a little input "
-         "latency. Menus and videos are not generated.");
-    const int max_multiplier = s.frame_gen == BbSettings::FrameGenDlss ? s.dlssg_max_multiplier.load() : 2;
-    ImGui::BeginDisabled(s.frame_gen == BbSettings::FrameGenOff || max_multiplier <= 2);
-    int multiplier = std::min(s.frame_gen_multiplier.load(), max_multiplier);
-    if (ImGui::SliderInt("Multiplier", &multiplier, 2, std::max(max_multiplier, 2), "%dx")) {
-        Store(s.frame_gen_multiplier, multiplier, true);
-    }
-    ImGui::EndDisabled();
-    if (const char* problem = s.frame_gen_problem.load()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.3f, 1.0f), "%s", problem);
-    }
+}
 
-    ImGui::SeparatorText("Output resolution");
-    static const char* outputs[] = {"1280 x 720", "1920 x 1080", "2560 x 1440", "3840 x 2160"};
-    int output = s.output_res;
-    if (ImGui::BeginCombo("Output resolution", outputs[output])) {
-        for (int i = 0; i < BbSettings::OutputCount; ++i) {
-            if (ImGui::Selectable(outputs[i], i == output)) {
-                Store(s.output_res, i, true);
-            }
-        }
-        ImGui::EndCombo();
+void Menu() {
+    auto& s = BbSettings::Get();
+    const auto* viewport = ImGui::GetMainViewport();
+    const ImVec2 area = viewport->WorkSize;
+    const auto& style = ImGui::GetStyle();
+    const auto accent = style.Colors[ImGuiCol_CheckMark];
+    const float pad = std::min(area.x, area.y) * 0.04f;
+    const float width = std::min(area.x - 2 * pad, 520.0f * base_scale);
+    const float height = std::min(area.y - 2 * pad, 616.0f * base_scale);
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + pad,
+        viewport->WorkPos.y + (area.y - height) * 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(width, height));
+    bool keep_open = true;
+    if (!ImGui::Begin("##graphics", nullptr, ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::End();
+        return;
     }
-    if (BbSettings::FixedRenderSession()) {
-        Hint("Size of the finished frame and the UI. The preset sets the scene size relative to "
-             "the output: 4K Performance = 1920x1080. Applies after restarting the game.");
-    } else {
-        Hint("The size of the finished frame and UI changes at the next frame boundary. "
-             "The preset sets the scene size relative to the output: 4K Performance = 1920x1080. "
-             "Changing it resets FSR's history and may cause a short pause.");
-    }
-    static const char* live_modes[] = {"Auto (by GPU)", "Off (faster)", "On"};
-    int live = s.live_resolution + 1;
-    if (ImGui::BeginCombo("Live resolution changes", live_modes[live])) {
-        for (int i = 0; i < 3; ++i) {
-            if (ImGui::Selectable(live_modes[i], i == live)) {
-                Store(s.live_resolution, i - 1, true);
-            }
-        }
-        ImGui::EndCombo();
-    }
-    Hint("On: output resolution and preset change without a restart, but the game's post-processing "
-         "stays at 1080p, noticeably slower on the Steam Deck and older GPUs. "
-         "Off: everything renders at the preset's size, changes need a restart. Auto turns "
-         "it on for strong discrete GPUs. Applies after restarting the game.");
-    // No game-effect, cheat or model-detail toggles here: those were Bloodborne patches
-    // (scripts/patches.py, patches/Bloodborne.xml), which the Uncharted launch never applies.
-    bool restart = s.object_motion != s.startup_object_motion ||
-                   s.live_resolution != s.startup_live_resolution ||
-                   BbSettings::ResolutionNeedsRestart();
-    if (restart) {
-        ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f),
-                           "Changes apply after restarting the game");
-        if (ImGui::Button("Apply and restart the game")) {
-            BbSettings::Save();
-            runtime_restart();
-        }
-    }
+    const float line = ImGui::GetFrameHeightWithSpacing();
+    const float gap = style.ItemSpacing.x;
+    const float available = ImGui::GetContentRegionAvail().x;
+    ImGui::TextColored(accent, "GRAPHICS");
+    char stats[64];
+    std::snprintf(stats, sizeof(stats), "%.0f FPS   /   %.1f ms",
+                  frame_ms_avg > 0 ? 1000.0f / frame_ms_avg : 0.0f, frame_ms_avg);
+    if (frame_ms_avg <= 0.0f) std::snprintf(stats, sizeof(stats), "Waiting for frames");
+    const float stats_x = available - ImGui::CalcTextSize(stats).x;
+    if (stats_x > ImGui::GetItemRectSize().x + gap)
+        ImGui::SameLine(style.WindowPadding.x + stats_x);
+    ImGui::TextUnformatted(stats);
 
-    ImGui::SeparatorText("Other");
-    Checkbox("FPS counter in the corner", s.show_fps);
-
-    ImGui::Spacing();
-    if (ImGui::Button("Close")) {
-        keep_open = false;
+    const bool restart = s.object_motion != s.startup_object_motion ||
+                         s.live_resolution != s.startup_live_resolution ||
+                         BbSettings::ResolutionNeedsRestart();
+    static int page = 0;
+    const char* pages[] = {"Display", "Quality", "Effects"};
+    const float tab_width = std::floor((available - 2 * gap) / 3);
+    for (int i = 0; i < 3; ++i) {
+        if (i) ImGui::SameLine();
+        const bool active = i == page;
+        if (active) {
+            ImGui::PushStyleColor(ImGuiCol_Button, accent);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1, 0.85f, 0.55f, 1));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, accent);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.04f, 0.07f, 0.10f, 1));
+        }
+        if (ImGui::Button(pages[i], ImVec2(tab_width, 0))) page = i;
+        if (active) ImGui::PopStyleColor(4);
     }
+    const float footer = line * (restart ? 2 : 1);
+    if (ImGui::BeginChild(pages[page], ImVec2(0, -footer), ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding)) {
+        ImGui::PushTextWrapPos(0.0f);
+        if (page == 0) DisplayOptions();
+        if (page == 1) QualityOptions();
+        if (page == 2) EffectOptions();
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndChild();
+    if (restart && ImGui::Button("Apply and restart game", ImVec2(-FLT_MIN, 0))) {
+        BbSettings::Save();
+        runtime_restart();
+    }
+    const ImVec2 button(std::floor((available - gap) / 2), 0);
+    if (ImGui::Button("Save & close", button)) keep_open = false;
     ImGui::SameLine();
     const QuitText& q = Quitting();
     ImGui::BeginDisabled(quitting);
-    if (ImGui::Button(quitting ? q.quitting : q.button)) {
+    if (ImGui::Button(quitting ? q.quitting : q.button, button))
         ImGui::OpenPopup("##quit");
-    }
     ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::TextDisabled("Settings are saved to bbport.ini");
     // The confirmation: mouse, keyboard or controller (D-pad, Cross); Cancel has the focus.
     if (ImGui::BeginPopupModal("##quit", nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
@@ -739,8 +795,11 @@ void Init(const Vulkan::Instance& instance, vk::Format format, u32 image_count) 
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowPadding = ImVec2(18, 15);
     style.FramePadding = ImVec2(10, 6);
-    style.ItemSpacing = ImVec2(10, 9);
+    style.ItemSpacing = ImVec2(10, 11);
     style.WindowRounding = 14;
+    style.ChildRounding = 9;
+    style.ChildBorderSize = 2;
+    style.Colors[ImGuiCol_ChildBg] = ImVec4(0.065f, 0.11f, 0.145f, 1);
     style.PopupRounding = 10;
     style.FrameRounding = style.GrabRounding = 6;
     auto* colors = style.Colors;
@@ -971,18 +1030,21 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2(float(extent.width), float(extent.height));
     io.DeltaTime = ms > 0.0f && ms < 1000.0f ? ms / 1000.0f : 1.0f / 60.0f;
-    // UI scale follows the display height (1080p = 1).
-    const float scale = std::max(float(extent.height) / 1080.0f, 0.75f);
+    // Fit narrow windows and keep the footer accessible on short displays.
+    const float scale = std::clamp(std::min(float(extent.height) / 960.0f,
+                                             float(extent.width) / 480.0f), 0.65f, 3.0f);
     if (std::abs(scale - base_scale) > 0.01f) {
         ImGuiStyle& style = ImGui::GetStyle();
-        style.ScaleAllSizes(scale / base_scale);
+        static const ImGuiStyle original = style;
+        style = original;
+        style.ScaleAllSizes(scale);
         style.FontScaleMain = scale;
         base_scale = scale;
     }
 
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
-    if (menu_open) {
+    if (menu_open && !text_entry_active) {
         Menu();
         static bool logged = false;
         if (!logged && std::getenv("BB_FPS_LOG")) {
@@ -990,13 +1052,13 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
             logged = true;
         }
     }
-    if (BbSettings::Get().show_fps && !menu_open) {
+    if (BbSettings::Get().show_fps && !menu_open && !text_entry_active) {
         FpsCounter();
     }
     if (text_entry_active) {
         TextEntryBox();
     }
-    TrophyToast();
+    if (!menu_open && !text_entry_active) TrophyToast();
     ImGui::Render();
 
     const vk::RenderingAttachmentInfo attachment{

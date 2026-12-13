@@ -12,6 +12,6 @@ while read -r mode type rev path; do
     git -C "$path" archive --prefix="$prefix/$path/" "$rev" > "$tmpdir/module.tar"
     tar -Af "$tmpdir/source.tar" "$tmpdir/module.tar"
 done < <(git ls-tree -r HEAD)
-name=Uncharted-Linux-v1.0.1-source.tar.gz
+name=Uncharted-Linux-v1.1.0-source.tar.gz
 gzip -n -c "$tmpdir/source.tar" > "dist/$name"
-(cd dist && sha256sum Uncharted-Linux-v1.0.1-x86_64.{tar.gz,AppImage} "$name" > SHA256SUMS)
+(cd dist && sha256sum Uncharted-Linux-v1.1.0-x86_64.{tar.gz,AppImage} "$name" > SHA256SUMS)

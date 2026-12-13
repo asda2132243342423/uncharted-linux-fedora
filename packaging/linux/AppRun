@@ -2,6 +2,36 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ ${1:-} == --install ]]; then
+    # Keep the executable outside the directory exposed to the game.
+    data=${XDG_DATA_HOME:-$HOME/.local/share}
+    dest=$data/uncharted-linux
+    apps=$data/applications
+    icons=$data/icons/hicolor/256x256/apps
+    [[ -f ${APPIMAGE:-} && $data == /* && $data != *$'\n'* ]] || {
+        echo 'Run --install from the downloaded AppImage with an absolute data directory.' >&2
+        exit 1
+    }
+    mkdir -p -- "$dest" "$apps" "$icons"
+    staging=$(mktemp -d "$dest/.install.XXXXXXXX")
+    trap 'rm -rf -- "$staging"' EXIT
+    install -m 755 -- "$APPIMAGE" "$staging/Uncharted.AppImage"
+    install -m 644 uncharted.png "$icons/uncharted-linux.png"
+    # Desktop Entry quoting is applied before Exec argument parsing.
+    exe=$(printf '%s' "$dest/Uncharted.AppImage" | sed 's/["`$\\]/\\&/g; s/\\/\\\\/g; s/%/%%/g')
+    {
+        printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Uncharted for Linux'
+        printf 'Exec="%s" --appimage-extract-and-run\n' "$exe"
+        printf '%s\n' 'Icon=uncharted-linux' 'Categories=Game;' 'Terminal=false' 'Actions=Choose;'
+        printf '\n%s\n' '[Desktop Action Choose]'
+        printf '%s\n' 'Name=Choose game folder' 'Name[de]=Spielordner wechseln'
+        printf 'Exec="%s" --appimage-extract-and-run --choose-game\n' "$exe"
+    } > "$staging/uncharted-linux.desktop"
+    mv -fT -- "$staging/Uncharted.AppImage" "$dest/Uncharted.AppImage"
+    mv -fT -- "$staging/uncharted-linux.desktop" "$apps/uncharted-linux.desktop"
+    echo 'Installed. Open Uncharted for Linux from the applications menu.'
+    exit 0
+fi
 export PYTHONDONTWRITEBYTECODE=1
 if [[ ${UC_USE_PODMAN:-0} != 1 ]] &&
    python3 -c 'import tkinter, PIL.ImageTk, PIL._imagingtk' 2>/dev/null &&

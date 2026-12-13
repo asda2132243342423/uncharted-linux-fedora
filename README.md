@@ -4,42 +4,45 @@ This unofficial fork is based on [SuperMedo’s Uncharted PC port](https://githu
 
 ## [Download the latest Linux release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/latest)
 
-[AppImage for x86-64](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.0.1/Uncharted-Linux-v1.0.1-x86_64.AppImage) · [Podman archive](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.0.1/Uncharted-Linux-v1.0.1-x86_64.tar.gz) · [Checksums](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.0.1/SHA256SUMS)
+[AppImage for x86-64](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.0/Uncharted-Linux-v1.1.0-x86_64.AppImage) · [Podman archive](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.0/Uncharted-Linux-v1.1.0-x86_64.tar.gz) · [Checksums](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.0/SHA256SUMS)
 
-## Schnellstart für Fedora 45
+## Fedora 45 · Einmal installieren
 
-1. [AppImage herunterladen](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/latest/download/Uncharted-Linux-v1.0.1-x86_64.AppImage) und in **Downloads** speichern. Die Quellcode-Archive brauchst du zum Spielen nicht.
-2. Öffne ein Terminal und führe diese Befehle aus.
+**[Uncharted-Linux-v1.1.0-x86_64.AppImage herunterladen](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.0/Uncharted-Linux-v1.1.0-x86_64.AppImage)** und in **Downloads** speichern. Das ist die einzige Datei aus dem Release, die du zum Starten brauchst. Du benötigst außerdem deine eigene entpackte Spielesammlung, einen x86-64-PC mit Vulkan 1.3 und X11 oder XWayland.
+
+Öffne das Terminal und führe diese Befehle einmal aus.
 
 ```bash
 cd "$HOME/Downloads"
 sudo dnf install podman crun zenity
-chmod +x Uncharted-Linux-v1.0.1-x86_64.AppImage
-./Uncharted-Linux-v1.0.1-x86_64.AppImage --appimage-extract-and-run
+chmod +x Uncharted-Linux-v1.1.0-x86_64.AppImage
+./Uncharted-Linux-v1.1.0-x86_64.AppImage --appimage-extract-and-run --install
 ```
 
-3. Beim ersten Start kann Podman einige Minuten lang Fedora-Pakete herunterladen. Wähle im Ordnerdialog oder unter **Game** deinen eigenen entpackten Spielordner mit `eboot.bin`. Eine einzelne PKG-Datei lässt sich hier nicht auswählen.
-4. Unter **Play** das Cover auswählen und **Play** drücken. **Einfügen** öffnet im Spiel das Grafikmenü.
+**Ab jetzt starten** · Drücke die Super-Taste, suche **Uncharted for Linux** und öffne die App. Du kannst sie an die Favoriten anheften und die heruntergeladene AppImage-Datei löschen.
 
-**Ab dem zweiten Start** kannst du das ausführbare AppImage per Doppelklick öffnen, sofern dein Dateimanager und FUSE das unterstützen. Der Launcher merkt sich deinen Ordner. Wenn du ihn verschiebst, fragt Podman erneut. Mit `--choose-game` kannst du die Auswahl ändern. Der Build ist für Linux-PCs mit x86-64, Vulkan 1.3 und X11 oder XWayland. Er enthält keine Spieldaten.
+- Beim ersten Start lädt Podman bei Bedarf Fedora-Pakete herunter. Das kann einige Minuten dauern.
+- Wähle im Dialog oder unter **Game** den entpackten Ordner mit `eboot.bin`. Einzelne PKG-Dateien funktionieren hier nicht. Der Launcher merkt sich den Ordner.
+- Unter **Play** wählst du ein Cover und drückst **Play**. Mit **Einfügen** oder **L3 + R3** öffnest du das Grafikmenü. **Display** enthält Auflösung und FPS, **Quality** die Bildqualität und **Effects** die Effekte.
+- Zum Wechseln des Ordners wählst du per Rechtsklick auf das App-Symbol **Spielordner wechseln**. Updates installierst du mit dem neuen AppImage genauso wie oben. Spielstände bleiben erhalten.
 
 ### Launch on Fedora 45
 
-Download **Uncharted-Linux-v1.0.1-x86_64.AppImage**. Use an X11 or XWayland session with Vulkan 1.3. For automatic dependency setup install Podman, crun and a folder picker first.
+Run the four commands above once after downloading the AppImage. Open **Uncharted for Linux** from the applications menu. Pick your own extracted collection containing `eboot.bin`, select a cover on **Play** and press **Play**. Press **Insert** for the three graphics tabs. The installer copies the AppImage to your user account and adds a menu shortcut. The original download can then be removed.
 
-```bash
-sudo dnf install podman crun zenity
-chmod +x Uncharted-Linux-v1.0.1-x86_64.AppImage
-./Uncharted-Linux-v1.0.1-x86_64.AppImage
-```
+The AppImage tries installed libraries first. Otherwise Podman downloads Fedora packages on first use. To run without installing, omit `--install`. For the alternative Podman archive, extract it and run `./Play-Linux.sh`. Pass `--choose-game` to change folders. Set `BB_GAME_DIR` for a one-time Podman override.
 
-The AppImage tries installed libraries first. Otherwise Podman downloads Fedora packages on first use. Select your folder containing `eboot.bin` when prompted or on **Game**, then choose a cover on **Play**. Press **Insert** for graphics settings.
-
-If FUSE is unavailable, add `--appimage-extract-and-run` or extract the **x86_64.tar.gz** and run `./Play-Linux.sh` inside `uncharted-linux` with Podman. The Podman picker remembers your selection across launches and updates. Use `--choose-game` to change it or `BB_GAME_DIR` for a one-time override. Native mode saves your selection on the **Game** page.
+Unofficial Linux build based on [SuperMedo’s Uncharted PC port](https://github.com/Supermedo/uncharted_pc/tree/8b6877be074c27a594eaa5172e98d4992d516759) by Mohammed Albarghouthi. No game files or updates are included.
 
 Tested on Fedora 45 with Intel graphics. Arch, Ubuntu, proprietary NVIDIA drivers and controller passthrough remain unverified. Some cutscenes may need additional codecs. Startup checks do not cover full playthroughs.
 
-Use **SHA256SUMS** to check downloads with `sha256sum --ignore-missing -c SHA256SUMS`. For a source build use **Uncharted-Linux-v1.0.1-source.tar.gz** with the submodules included. See [Linux notes](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.0.1/LINUX.md) and [test results](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.0.1/LINUX-TESTS.md).
+Use **SHA256SUMS** to check downloads with `sha256sum --ignore-missing -c SHA256SUMS`. For a source build use **Uncharted-Linux-v1.1.0-source.tar.gz** with the submodules included. See [Linux notes](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.0/LINUX.md) and [test results](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.0/LINUX-TESTS.md).
+
+### In-game graphics menu
+
+![Display, Quality and Effects in the new overlay](docs/linux/overlay.png)
+
+The three views above were rendered separately at 720p in a layout test. Only the selected tab appears during play. The controls scroll independently of the bottom buttons.
 
 | Play | Display |
 | --- | --- |

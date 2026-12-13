@@ -23,3 +23,9 @@ With cached trophy data, preparing the first game's profile and trophies took a 
 The five Linux tests passed. Python discovery in a clean source subset ran 165 tests with 34 skips, seven failures and five errors. The same failures and errors occur upstream in legacy shell restart tests, mod handling and translation coverage. A Windows path test that failed upstream passed here.
 
 The logs contain file lookup misses and Vulkan warnings. Full chapters, sound output, physical controllers, save reloads, discrete GPUs, Arch Linux and Ubuntu hosts remain unverified.
+
+## Graphics menu and installation · v1.1.0
+
+A software-rendered ImGui test exercised Display, Quality and Effects with the restart button visible at 640 × 360, 800 × 600, 1280 × 720, 1600 × 900, 1920 × 1080, 2560 × 1440 and 3840 × 2160. All 21 views fit horizontally. The Effects panel scrolls vertically at 640 × 360. The [720p layout preview](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.0/docs/linux/overlay.png) shows all three tabs separately. These checks cover the sampled settings and English labels.
+
+On Fedora 45 the packaged AppImage installed into a path containing a space. The desktop entry passed desktop-file-validate. The installed binary passed a Vulkan readback test and drew the graphics panel during startup of the first game at 1280 × 720. A 24-second watchdog deliberately ended the test. The tests used isolated saves and read-only game files. No full playthrough or physical gamepad test was performed.
