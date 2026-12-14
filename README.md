@@ -4,17 +4,17 @@ This unofficial fork is based on [SuperMedo’s Uncharted PC port](https://githu
 
 ## [Download the latest Linux release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/latest)
 
-[AppImage for x86-64](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.1/Uncharted-Linux-v1.1.1-x86_64.AppImage) · [Podman archive](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.1/Uncharted-Linux-v1.1.1-x86_64.tar.gz) · [Checksums](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.1/SHA256SUMS)
+[AppImage for x86-64](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.2/Uncharted-Linux-v1.1.2-x86_64.AppImage) · [Podman archive](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.2/Uncharted-Linux-v1.1.2-x86_64.tar.gz) · [Checksums](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/download/v1.1.2/SHA256SUMS)
 
 ## Install on Fedora 45
 
-Download **Uncharted-Linux-v1.1.1-x86_64.AppImage** from the release assets and save it in **Downloads**. Use an x86-64 machine with Vulkan 1.3 and X11 or XWayland. Have your own extracted collection ready.
+Download **Uncharted-Linux-v1.1.2-x86_64.AppImage** from the release assets and save it in **Downloads**. Use an x86-64 machine with Vulkan 1.3 and X11 or XWayland. Have your own extracted collection ready.
 
 ```bash
 cd "$HOME/Downloads"
 sudo dnf install podman crun zenity
-chmod +x Uncharted-Linux-v1.1.1-x86_64.AppImage
-./Uncharted-Linux-v1.1.1-x86_64.AppImage --appimage-extract-and-run --install
+chmod +x Uncharted-Linux-v1.1.2-x86_64.AppImage
+./Uncharted-Linux-v1.1.2-x86_64.AppImage --appimage-extract-and-run --install
 ```
 
 Open **Uncharted for Linux** from the applications menu. You can pin it to the dock and remove the downloaded installer. Run the same command with the new AppImage to update. Saves and settings are stored separately.
@@ -27,7 +27,7 @@ Podman downloads Fedora packages on first launch if system libraries are unavail
 
 Tested on Fedora 45 with Intel graphics. Arch, Ubuntu, proprietary NVIDIA drivers and controller passthrough remain unverified. Some cutscenes may need additional codecs. Startup checks do not cover full playthroughs.
 
-Use **SHA256SUMS** to check downloads with `sha256sum --ignore-missing -c SHA256SUMS`. For a source build use **Uncharted-Linux-v1.1.1-source.tar.gz** with the submodules included. See [Linux notes](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.1/LINUX.md) and [test results](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.1/LINUX-TESTS.md).
+Use **SHA256SUMS** to check downloads with `sha256sum --ignore-missing -c SHA256SUMS`. For a source build use **Uncharted-Linux-v1.1.2-source.tar.gz** with the submodules included. See [Linux notes](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.2/LINUX.md) and [test results](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.2/LINUX-TESTS.md).
 
 ## Android preview
 

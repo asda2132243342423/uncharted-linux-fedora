@@ -654,8 +654,20 @@ class Launcher:
         else:
             root.geometry(f'{self.px(1180)}x{self.px(860)}')
             root.minsize(self.px(1040), self.px(760))
+        self.font_scale = 1.0
+        if LINUX:
+            import tkinter.font as tkfont
+            # Xft can apply a second DPI multiplier even to negative pixel sizes.
+            # Measure one known font so the correction also works in a container.
+            reference = tkfont.Font(root, family='DejaVu Sans', size=-32)
+            self.font_scale = max(0.5, reference.metrics('linespace') / 38)
         self.set_icon()
         self.load_fonts()
+        if LINUX:
+            for name in ('TkDefaultFont', 'TkTextFont', 'TkMenuFont', 'TkCaptionFont'):
+                tkfont.nametofont(name, root=root).configure(family=self.font_ui[0], size=self.font_ui[1])
+            root.option_add('*TEntry.font', self.font_ui)
+            root.option_add('*TCombobox.font', self.font_ui)
         self.style()
         self.build()
         self.show('play')
@@ -667,6 +679,12 @@ class Launcher:
 
     def px(self, size):
         return int(size * self.dpi)
+
+    def ui_font(self, family, points, *style):
+        # Tk point sizes can use the compositor's font scale as well as Tk's
+        # scale. Explicit pixels keep text and widget measurements in sync.
+        size = -max(4, round(points * (96 / 72) * self.dpi / self.font_scale)) if LINUX else points
+        return family, size, *style
 
     def set_icon(self):
         try:
@@ -701,22 +719,22 @@ class Launcher:
                     pass
         if not font_path('Cinzel-Bold.ttf'):
             self.brand_family = 'Georgia'
-        self.font_brand_xl = (self.brand_family, 24, 'bold')
-        self.font_brand_lg = (self.brand_family, 18, 'bold')
-        self.font_brand_md = (self.brand_family, 13, 'bold')
-        self.font_brand_sm = (self.brand_family, 10)
-        self.font_ui = ('Segoe UI', 10)
-        self.font_ui_sm = ('Segoe UI', 9)
-        self.font_ui_md = ('DejaVu Sans', 10) if LINUX else ('Segoe UI Semibold', 10)
-        self.font_button = ('Segoe UI Semibold', 10)
-        self.font_play = ('Segoe UI Semibold', 13)
-        self.font_title = ('Segoe UI Semibold', 22)
-        self.font_card = ('Segoe UI Semibold', 9)
+        self.font_brand_xl = self.ui_font(self.brand_family, 24, 'bold')
+        self.font_brand_lg = self.ui_font(self.brand_family, 18, 'bold')
+        self.font_brand_md = self.ui_font(self.brand_family, 13, 'bold')
+        self.font_brand_sm = self.ui_font(self.brand_family, 10)
+        self.font_ui = self.ui_font('Segoe UI', 10)
+        self.font_ui_sm = self.ui_font('Segoe UI', 9)
+        self.font_ui_md = self.ui_font('DejaVu Sans', 10) if LINUX else self.ui_font('Segoe UI Semibold', 10)
+        self.font_button = self.ui_font('Segoe UI Semibold', 10)
+        self.font_play = self.ui_font('Segoe UI Semibold', 13)
+        self.font_title = self.ui_font('Segoe UI Semibold', 22)
+        self.font_card = self.ui_font('Segoe UI Semibold', 9)
         import tkinter.font as tkfont
         families = set(tkfont.families(self.root))
         icons = next((f for f in ('Segoe Fluent Icons', 'Segoe MDL2 Assets') if f in families), None)
-        self.font_icon = ('DejaVu Sans', 12) if LINUX else ((icons, 13) if icons else None)
-        self.font_icon_sm = self.font_icon if LINUX else ((icons, 11) if icons else None)
+        self.font_icon = self.ui_font('DejaVu Sans', 12) if LINUX else (self.ui_font(icons, 13) if icons else None)
+        self.font_icon_sm = self.font_icon if LINUX else (self.ui_font(icons, 11) if icons else None)
 
     # ---- look --------------------------------------------------------------------------------
     def check_images(self):
@@ -759,10 +777,10 @@ class Launcher:
         s.configure('Card.TFrame', background=CARD)
         s.configure('TLabel', background=CARD, foreground=TEXT)
         s.configure('Shell.TLabel', background=SURFACE, foreground=TEXT)
-        s.configure('Muted.TLabel', background=CARD, foreground=MUTED, font=('Segoe UI', 9))
-        s.configure('ShellMuted.TLabel', background=SURFACE, foreground=MUTED, font=('Segoe UI', 9))
+        s.configure('Muted.TLabel', background=CARD, foreground=MUTED, font=self.ui_font('Segoe UI', 9))
+        s.configure('ShellMuted.TLabel', background=SURFACE, foreground=MUTED, font=self.ui_font('Segoe UI', 9))
         s.configure('Section.TLabel', background=SURFACE, foreground=GOLD_DIM,
-                    font=(self.brand_family, 10, 'bold'))
+                    font=self.ui_font(self.brand_family, 10, 'bold'))
         s.configure('TCheckbutton', background=SURFACE, foreground=TEXT, padding=(0, 3))
         s.map('TCheckbutton', background=[('active', SURFACE)], foreground=[('disabled', MUTED)])
         s.configure('Ghost.TButton', background=CARD, foreground=MUTED, padding=(16, 8), borderwidth=0)
@@ -777,7 +795,7 @@ class Launcher:
         s.map('TEntry', bordercolor=[('focus', GOLD_DIM)], lightcolor=[('focus', GOLD_DIM)])
         s.configure('TButton', background='#221f1a', foreground=TEXT, padding=(14, 7), borderwidth=0)
         s.map('TButton', background=[('active', '#322c24'), ('disabled', PANEL)], foreground=[('disabled', MUTED)])
-        s.configure('Play.TButton', background=GOLD, foreground='#1a1408', font=('Segoe UI', 13, 'bold'),
+        s.configure('Play.TButton', background=GOLD, foreground='#1a1408', font=self.ui_font('Segoe UI', 13, 'bold'),
                     padding=(42, 12), borderwidth=0)
         s.map('Play.TButton', background=[('active', '#ffda95'), ('disabled', '#3a3428')],
               foreground=[('disabled', '#8a8070'), ('active', '#1a1408')])
@@ -797,6 +815,8 @@ class Launcher:
     def choice(self, parent, key, options, width=36, on_change=None):
         var = self.var(key)
         values = [v for v, _t in options]
+        if LINUX:
+            parent = self.target(parent)
         box = self.ttk.Combobox(parent, values=[_(t) for _v, t in options], state='readonly', width=width)
         if var.get() not in values:
             var.set(values[0])
@@ -1056,7 +1076,11 @@ class Launcher:
         head = tk.Frame(shell, bg=SURFACE)
         head.pack(fill='x', padx=self.px(26), pady=(self.px(18), self.px(14)))
         tk.Label(head, text=title, bg=SURFACE, fg=TEXT, font=self.font_title).pack(anchor='w')
-        tk.Label(head, text=subtitle, bg=SURFACE, fg=MUTED, font=self.font_ui).pack(anchor='w', pady=(2, 0))
+        lead = tk.Label(head, text=subtitle, bg=SURFACE, fg=MUTED, font=self.font_ui,
+                        anchor='w', justify='left')
+        lead.pack(fill='x', pady=(2, 0))
+        if LINUX:
+            head.bind('<Configure>', lambda event: lead.configure(wraplength=max(1, event.width)))
         # The page body scrolls when it is taller than the window (Display holds many options).
         body = tk.Frame(shell, bg=SURFACE)
         body.pack(fill='both', expand=True)
@@ -1108,7 +1132,6 @@ class Launcher:
         side = tk.Frame(self.root, bg=BG, width=side_w)
         side.pack(side='left', fill='y')
         side.pack_propagate(False)
-        brand_wrap = side_w - 36
         self.emblem_image = None
         try:
             from PIL import ImageTk
@@ -1119,10 +1142,26 @@ class Launcher:
             self.emblem_image = None
         if self.emblem_image:
             tk.Label(side, image=self.emblem_image, bg=BG, bd=0).pack(anchor='w', padx=14, pady=(22, 0))
-        tk.Label(side, text='UNCHARTED', bg=BG, fg=GOLD, font=self.font_brand_lg, anchor='w').pack(
-            anchor='w', padx=18, pady=(10 if self.emblem_image else 28, 0))
+        brand_font = self.font_brand_lg
+        collection_font = self.ui_font('DejaVu Sans', 8, 'bold')
+        brand_pad = self.px(18)
+        if LINUX:
+            from tkinter.font import Font
+            brand_width = side_w - 2 * brand_pad - self.px(8)
+            for label, style in (('UNCHARTED', brand_font), ('NATHAN DRAKE COLLECTION', collection_font)):
+                fitted = Font(self.root, font=style)
+                size = style[1]
+                while fitted.measure(label) > brand_width and size < -4:
+                    size += 1
+                    fitted.configure(size=size)
+                if label == 'UNCHARTED':
+                    brand_font = (style[0], size, *style[2:])
+                else:
+                    collection_font = (style[0], size, *style[2:])
+        tk.Label(side, text='UNCHARTED', bg=BG, fg=GOLD, font=brand_font, anchor='w').pack(
+            anchor='w', padx=brand_pad, pady=(self.px(10 if self.emblem_image else 28), 0))
         tk.Label(side, text='NATHAN DRAKE COLLECTION', bg=BG, fg=MUTED,
-                 font=('DejaVu Sans', 8, 'bold')).pack(anchor='w', padx=18, pady=(4, 12))
+                 font=collection_font, anchor='w').pack(anchor='w', padx=brand_pad, pady=(4, 12))
         tk.Frame(side, bg=LINE, height=1).pack(fill='x', padx=18, pady=(16, 14))
         self.nav, self.nav_pills, self.nav_icons, self.nav_marks, self.current_page = {}, {}, {}, {}, None
         for name, title in (('play', _('Play')), ('game', _('Game')), ('cheats', _('Cheats')), ('display', _('Display')),
@@ -1153,7 +1192,7 @@ class Launcher:
         tk.Frame(side, bg=BG).pack(fill='both', expand=True)
         self.side = side
         self.side_note = tk.Label(side, text=f'Linux   /   Vulkan     ·     v{VERSION}\n{AUTHOR}' if LINUX else _('Native port: the original PS4 game code runs directly on Windows.'),
-                                  bg=BG, fg=MUTED, font=('Segoe UI', 9), justify='left',
+                                  bg=BG, fg=MUTED, font=self.ui_font('Segoe UI', 9), justify='left',
                                   wraplength=side_w - 36)
         self.side_note.pack(anchor='w', padx=18, pady=(0, 18))
 
@@ -1166,7 +1205,7 @@ class Launcher:
         tk.Frame(bar, bg=LINE, height=1).pack(fill='x')
         dock = tk.Frame(bar, bg=PANEL)
         dock.pack(fill='both', expand=True)
-        self.status = tk.Label(dock, text='', bg=PANEL, fg=MUTED, font=('Segoe UI', 10), anchor='w', justify='left')
+        self.status = tk.Label(dock, text='', bg=PANEL, fg=MUTED, font=self.ui_font('Segoe UI', 10), anchor='w', justify='left')
         if not LINUX:
             self.status.pack(side='left', padx=24, pady=14)
         self.play_button = self.pill(dock, _('Play'), self.play, kind='primary', background=PANEL,
@@ -1269,7 +1308,7 @@ class Launcher:
         head = tk.Frame(shell, bg=SURFACE)
         head.pack(fill='x', padx=self.px(22), pady=(self.px(14), self.px(8)))
         tk.Label(head, text=_('Library'), bg=SURFACE, fg=TEXT,
-                 font=('DejaVu Sans', 14, 'bold')).pack(side='left')
+                 font=self.ui_font('DejaVu Sans', 14, 'bold')).pack(side='left')
         tk.Label(head, text=_('Double-click a cover to launch'), bg=SURFACE, fg=MUTED,
                  font=self.font_ui_sm).pack(side='right')
         cards = tk.Frame(shell, bg=SURFACE)
@@ -1415,13 +1454,23 @@ class Launcher:
         sub = (f"{info['id']}  ·  {_('version')} {info['version']}" if info
                else _('Set your game folder on the Game page'))
         x = self.px(36)
-        c.create_text(x, h - self.px(80), text=_(subtitle).upper(), anchor='sw', fill=GOLD,
-                      font=('DejaVu Sans', 10, 'bold'))
-        c.create_text(x, h - self.px(29), text=_(title), anchor='sw', fill=TEXT, font=self.font_brand_xl)
+        kicker = _(subtitle).upper()
         if LINUX:
-            c.create_text(x, h - self.px(8), text=sub, width=max(1, w - 2 * x),
-                          anchor='sw', fill=TEXT, font=self.font_ui_sm)
+            text_width = max(1, w - 2 * x)
+            y = h - self.px(9)
+            for label, font, color, gap in (
+                    (sub, self.font_ui_sm, TEXT, 5),
+                    (_(title), self.font_brand_xl, TEXT, 5),
+                    (kicker, self.ui_font('DejaVu Sans', 10, 'bold'), GOLD, 0)):
+                item = c.create_text(x, y, text=label, width=text_width, anchor='sw',
+                                     justify='left', fill=color, font=font)
+                bounds = c.bbox(item)
+                if bounds:
+                    y = bounds[1] - self.px(gap)
         else:
+            c.create_text(x, h - self.px(80), text=kicker, anchor='sw', fill=GOLD,
+                          font=self.ui_font('DejaVu Sans', 10, 'bold'))
+            c.create_text(x, h - self.px(29), text=_(title), anchor='sw', fill=TEXT, font=self.font_brand_xl)
             c.create_text(w - x, h - self.px(34), text=sub, anchor='se', fill=TEXT, font=self.font_ui_sm)
         c.create_text(w - x, self.px(20), text=_('Change image'), anchor='ne', fill=TEXT,
                       font=self.font_ui_sm)
@@ -1496,7 +1545,7 @@ class Launcher:
         self.section(f, _('Console'))
         self.row(f, _('Language'), self.choice(f, 'language', LANGUAGES, 30),
                  _('The language the PS4 would be set to; the games use it for text and speech.'))
-        name = self.ttk.Entry(f, textvariable=self.var('player_name'), width=30)
+        name = self.ttk.Entry(self.target(f) if LINUX else f, textvariable=self.var('player_name'), width=30)
         self.row(f, _('Player name'), name, _('Shown where the game uses the PSN name.'))
         self.check(f, 'skip_friends_notice', _("Skip the friends' stats notice"),
                    _("Continue and New Game go straight into the game: the game gets a local player name "
@@ -1903,7 +1952,7 @@ class Launcher:
             side.pack(side='right', padx=(10, 16))
             color = TROPHY_COLORS.get(grade, MUTED) if when is not None else MUTED
             tk.Label(side, text=_(trophies.GRADE_NAMES.get(grade, 'Bronze')), bg=CARD, fg=color,
-                     font=('Segoe UI Semibold', 9)).pack(anchor='e')
+                     font=self.ui_font('Segoe UI Semibold', 9)).pack(anchor='e')
             tk.Label(side, text=time.strftime('%d %b %Y', time.localtime(when)) if when is not None else _('Locked'),
                      bg=CARD, fg=MUTED, font=self.font_ui_sm).pack(anchor='e', pady=(2, 0))
             middle = tk.Frame(card, bg=CARD)
@@ -1947,7 +1996,7 @@ class Launcher:
                    _('Every 5 seconds the log gets the frame rate, the slowest frame and how busy the GPU '
                      'side of the port was. Turn it on before you report low FPS and send the log with '
                      'where it happened.'))
-        extra = self.ttk.Entry(f, textvariable=self.var('extra_env'), width=60)
+        extra = self.ttk.Entry(self.target(f) if LINUX else f, textvariable=self.var('extra_env'), width=60)
         self.row(f, _('Environment'), extra, _('Extra variables for the game, NAME=value separated by spaces.'))
         self.section(f, _('Shader cache'))
         self.note(f, _('Compiled shaders are kept so the game does not stutter again. Clear the cache only '
@@ -1983,7 +2032,7 @@ class Launcher:
         self.pill(head, _('Copy'), self.copy_log, background=SURFACE, padding=(16, 6)).pack(side='right')
         body = tk.Frame(shell, bg=SURFACE)
         body.pack(fill='both', expand=True, padx=self.px(26), pady=(0, self.px(8)))
-        self.log = tk.Text(body, bg=CARD, fg='#e3d6bd', insertbackground=TEXT, font=('Cascadia Mono', 9), wrap='none',
+        self.log = tk.Text(body, bg=CARD, fg='#e3d6bd', insertbackground=TEXT, font=self.ui_font('Cascadia Mono', 9), wrap='none',
                            relief='flat', state='disabled', highlightbackground=LINE, highlightthickness=1,
                            padx=self.px(12), pady=self.px(10))
         bar = self.ttk.Scrollbar(body, orient='vertical', command=self.log.yview)

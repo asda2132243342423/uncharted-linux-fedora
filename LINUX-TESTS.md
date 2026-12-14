@@ -33,3 +33,7 @@ On Fedora 45 the packaged AppImage installed into a path containing a space. The
 ## Desktop launcher layout · v1.1.1
 
 All nine launcher pages opened in Xvfb at 1024 × 600, 1280 × 720 with 192 DPI, and 1920 × 1080. The test checked window bounds and verified that Play and Stop remained visible. The 1280 × 720 capture shows the library with the revised banner and card layout.
+
+## Text sizing under GNOME and XWayland · v1.1.2
+
+The installed AppImage previously drew overlapping banner titles and clipped the sidebar on a 3072 × 1920 GNOME desktop. On that display a requested 13-pixel font occupied 32 pixels of line height. The launcher now measures the font renderer's extra scaling and sizes the banner lines using their actual text bounds. Before and after window captures verified Play, Game, Display, Controls and Advanced on the same display. Xvfb verified all nine pages at 1024 × 600, 1280 × 720 and 1920 × 1080, including the banner line spacing and sidebar title width.

@@ -28,6 +28,17 @@ with tempfile.TemporaryDirectory() as temp:
     assert image is not None and image is app.card_images['u2'][1][False, True]
     app._card_hover(None)
     assert 'Linux' in root.title()
+    banner_rows = []
+    for item in app.hero.find_all():
+        if app.hero.type(item) == 'text' and app.hero.itemcget(item, 'anchor') == 'sw':
+            banner_rows.append(app.hero.bbox(item))
+    assert len(banner_rows) == 3, banner_rows
+    banner_rows.sort(key=lambda rect: rect[1])
+    for upper, lower in zip(banner_rows, banner_rows[1:]):
+        assert upper[3] <= lower[1], (upper, lower)
+    brand = next(widget for widget in app.side.winfo_children()
+                 if widget.winfo_class() == 'Label' and widget.cget('text') == 'UNCHARTED')
+    assert brand.winfo_width() >= brand.winfo_reqwidth(), 'Sidebar title clipped'
     assert app.play_button.canvas.winfo_ismapped()
     assert app.stop_button.canvas.winfo_ismapped()
     assert root.winfo_width() <= root.winfo_screenwidth()

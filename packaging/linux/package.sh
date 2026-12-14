@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-name=Uncharted-Linux-v1.1.1-x86_64
+name=Uncharted-Linux-v1.1.2-x86_64
 mkdir -p dist out
 stage=$(mktemp -d "$PWD/out/package.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT

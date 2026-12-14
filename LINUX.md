@@ -4,9 +4,9 @@ This fork is based on [Supermedo/uncharted_pc](https://github.com/Supermedo/unch
 
 ## AppImage
 
-Run `./Uncharted-Linux-v1.1.1-x86_64.AppImage --appimage-extract-and-run --install` once. Open **Uncharted for Linux** from the desktop applications menu. The installer copies the executable under `$XDG_DATA_HOME/uncharted-linux/`, installs `applications/uncharted-linux.desktop` and `icons/hicolor/256x256/apps/uncharted-linux.png` under the same data root (default `~/.local/share`). To uninstall, remove these installed files. Saves and settings are separate. Rerun the installer with a new release to update.
+Run `./Uncharted-Linux-v1.1.2-x86_64.AppImage --appimage-extract-and-run --install` once. Open **Uncharted for Linux** from the desktop applications menu. The installer copies the executable under `$XDG_DATA_HOME/uncharted-linux/`, installs `applications/uncharted-linux.desktop` and `icons/hicolor/256x256/apps/uncharted-linux.png` under the same data root (default `~/.local/share`). To uninstall, remove these installed files. Saves and settings are separate. Rerun the installer with a new release to update.
 
-Make the download executable and run it from a terminal. See [the release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/tag/v1.1.1) for commands. The AppImage uses system libraries when available. Set `UC_USE_PODMAN=1` to force the portable mode. Install zenity or kdialog for its folder picker, or set `BB_GAME_DIR`. Both AppImage modes default to `~/.local/share/uncharted-native` for saves. Native mode uses the host launcher settings. Podman keeps a separate configuration in the data directory. Desktop shortcut creation is available in the source installation.
+Make the download executable and run it from a terminal. See [the release](https://github.com/asda2132243342423/uncharted-linux-fedora/releases/tag/v1.1.2) for commands. The AppImage uses system libraries when available. Set `UC_USE_PODMAN=1` to force the portable mode. Install zenity or kdialog for its folder picker, or set `BB_GAME_DIR`. Both AppImage modes default to `~/.local/share/uncharted-native` for saves. Native mode uses the host launcher settings. Podman keeps a separate configuration in the data directory. Desktop shortcut creation is available in the source installation.
 
 ## Start after building on Fedora 45
 
