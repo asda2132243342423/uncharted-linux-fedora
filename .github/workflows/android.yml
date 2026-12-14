@@ -63,6 +63,6 @@ jobs:
           sleep 6
           adb shell uiautomator dump /sdcard/ui.xml
           adb exec-out cat /sdcard/ui.xml > ui.xml
-          grep -q "Ordner auswählen" ui.xml || { adb logcat -d -b crash; cat ui.xml; exit 1; }
-          grep -q "Grafik" ui.xml
+          grep -q "Choose folder" ui.xml || { adb logcat -d -b crash; cat ui.xml; exit 1; }
+          grep -q "Graphics" ui.xml
           adb shell pidof org.unchartedlinux.probe

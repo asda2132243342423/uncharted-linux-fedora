@@ -25,13 +25,13 @@ JNIEXPORT jstring JNICALL Java_org_unchartedlinux_probe_Probe_runVulkan(JNIEnv *
     uint32_t count = 0; CHECK(vkEnumeratePhysicalDevices(instance, &count, NULL));
     if (!count) FAIL("no physical devices");
     devices = calloc(count, sizeof(*devices));
-    if (!devices) FAIL("Speicher fehlt");
+    if (!devices) FAIL("Out of memory");
     CHECK(vkEnumeratePhysicalDevices(instance, &count, devices));
     VkPhysicalDevice physical = devices[0];
     VkPhysicalDeviceProperties properties; vkGetPhysicalDeviceProperties(physical, &properties);
     uint32_t nq = 0; vkGetPhysicalDeviceQueueFamilyProperties(physical, &nq, NULL);
     families = calloc(nq, sizeof(*families));
-    if (!families) FAIL("Speicher fehlt");
+    if (!families) FAIL("Out of memory");
     vkGetPhysicalDeviceQueueFamilyProperties(physical, &nq, families);
     uint32_t family = 0;
     while (family < nq && !(families[family].queueCount && (families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT))) ++family;
@@ -69,7 +69,7 @@ JNIEXPORT jstring JNICALL Java_org_unchartedlinux_probe_Probe_runVulkan(JNIEnv *
     vkUnmapMemory(device, allocation);
     snprintf(message, sizeof(message), "%s\nVulkan %u.%u.%u\n4 KiB GPU-Test %s", properties.deviceName,
         VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion),
-        VK_VERSION_PATCH(properties.apiVersion), ok ? "bestanden" : "fehlgeschlagen");
+        VK_VERSION_PATCH(properties.apiVersion), ok ? "passed" : "failed");
 done:
     free(families);
     free(devices);

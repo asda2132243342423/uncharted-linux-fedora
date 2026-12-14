@@ -4,9 +4,11 @@ This preview maps the plaintext program segments for each title into non-executa
 
 ## Open your own collection
 
-- For an extracted collection select **Ordner auswählen** and choose the directory containing `eboot.bin`.
-- For a local SquashFS 4 image with Zstandard compression, choose **Komprimiertes Abbild öffnen**. The reader opens the image via a seekable Android file descriptor. It reads program segments directly and never extracts the whole archive. Use only a trusted image you made yourself.
-- The system picker must expose a local, seekable file. Some cloud providers only support streams. External storage must support files larger than 4 GiB. Permission is saved when the provider allows it. **Verknüpfung entfernen** releases access without deleting any files.
+- For an extracted collection select **Choose folder** and choose the directory containing `eboot.bin`.
+- For a local SquashFS 4 image with Zstandard compression, choose **Open compressed image**. The reader opens the image via a seekable Android file descriptor. It reads program segments directly and never extracts the whole archive. Use only a trusted image you made yourself.
+- To save phone storage, run `bash android/pack-collection.sh /path/to/CUSA02320 /path/to/output` on Fedora with `squashfs-tools` installed. It creates one lossless image per title, with common metadata and shared files. The Android preview reads the selected image directly. Copy only the title you want to inspect.
+
+The system picker must expose a local, seekable file. Some cloud providers only support streams. External storage must support files larger than 4 GiB. Permission is saved when the provider allows it. **Forget selection** releases access without deleting any files.
 
 To create the image on Fedora install `squashfs-tools`. Run the following in the directory containing your own extracted collection. Use a new destination outside the source.
 

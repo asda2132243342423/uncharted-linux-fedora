@@ -60,22 +60,22 @@ public final class Probe extends Activity {
         prefs = getPreferences(MODE_PRIVATE);
         scroll.addView(column);
         setContentView(scroll);
-        line("ANDROID    /    VORSCHAU  0.3", 14, 0xffffc464);
+        line("ANDROID    /    PREVIEW  0.3", 14, 0xffffc464);
         line("Uncharted", 36, 0xffeff3f6).setTypeface(Typeface.SERIF, Typeface.BOLD);
-        line("Grafik- und Ladetest für die drei Spielprogramme. Der Spielstart ist noch nicht verfügbar.", 16, 0xffb7cad9);
-        line("SAMMLUNG", 14, 0xffffc464);
-        files = line("Wähle den Ordner mit eboot.bin oder ein eigenes Zstd-SquashFS-Abbild. Die Daten bleiben am Speicherort.", 16, 0xffeff3f6);
-        pick = button("Ordner auswählen", true);
+        line("Checks game files and Vulkan. Gameplay support is in development.", 16, 0xffb7cad9);
+        line("COLLECTION", 14, 0xffffc464);
+        files = line("Choose an extracted collection or a Zstandard SquashFS image. The app reads in place.", 16, 0xffeff3f6);
+        pick = button("Choose folder", true);
         pick.setOnClickListener(v -> {
             try {
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                     .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     .putExtra(Intent.EXTRA_LOCAL_ONLY, true), 1);
             } catch (android.content.ActivityNotFoundException e) {
-                files.setText("Keine System-App zur Ordnerauswahl gefunden.");
+                files.setText("No Android folder picker is available.");
             }
         });
-        archive = button("Komprimiertes Abbild öffnen", false);
+        archive = button("Open compressed image", false);
         archive.setOnClickListener(v -> {
             try {
                 startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -83,33 +83,33 @@ public final class Probe extends Activity {
                     .addFlags(READ | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     .putExtra(Intent.EXTRA_LOCAL_ONLY, true), 2);
             } catch (android.content.ActivityNotFoundException e) {
-                files.setText("Keine System-App zur Dateiauswahl gefunden.");
+                files.setText("No Android file picker is available.");
             }
         });
         usage = line("", 15, 0xffb7cad9);
-        measure = button("Speicherbedarf ermitteln", false);
+        measure = button("Measure storage", false);
         measure.setOnClickListener(v -> measureFolder());
-        forget = button("Verknüpfung entfernen", false);
+        forget = button("Forget selection", false);
         forget.setOnClickListener(v -> {
             release(selected);
             prefs.edit().remove("tree").remove("packed").apply();
             selected = null;
-            files.setText("Ordner getrennt. Alle Dateien sind unverändert.");
+            files.setText("Selection cleared.");
             usage.setText("");
             controls(false);
         });
         controls(false);
-        line("GERÄT UND GRAFIK", 14, 0xffffc464);
+        line("DEVICE AND GRAPHICS", 14, 0xffffc464);
         line(Build.MODEL + "  ·  Android " + Build.VERSION.RELEASE + "\n" +
             String.join(", ", Build.SUPPORTED_ABIS), 16, 0xffb7cad9);
-        gpu = line("GPU wird geprüft …", 17, 0xffeff3f6);
+        gpu = line("Checking Vulkan…", 17, 0xffeff3f6);
         worker.execute(() -> {
             try {
                 System.loadLibrary("check");
                 String result = runVulkan();
                 runOnUiThread(() -> gpu.setText(result));
             } catch (UnsatisfiedLinkError e) {
-                runOnUiThread(() -> gpu.setText("Vulkan-Bibliothek nicht verfügbar."));
+                runOnUiThread(() -> gpu.setText("Vulkan is unavailable."));
             }
         });
         String saved = prefs.getString("tree", null);
@@ -135,7 +135,7 @@ public final class Probe extends Activity {
     private void controls(boolean busy) {
         pick.setEnabled(!busy);
         archive.setEnabled(!busy);
-        pick.setText(selected == null ? "Ordner auswählen" : "Ordner wechseln");
+        pick.setText(selected == null ? "Choose folder" : "Change folder");
         measure.setEnabled(!busy);
         forget.setEnabled(!busy);
         int visibility = selected == null ? View.GONE : View.VISIBLE;
@@ -155,7 +155,7 @@ public final class Probe extends Activity {
     private void load(Uri tree, boolean remember, boolean isArchive) {
         controls(true);
         String previous = files.getText().toString();
-        files.setText("Programmsegmente werden geladen …");
+        files.setText("Reading executable segments…");
         worker.execute(() -> {
             try {
                 String result = isArchive ? inspectArchive(tree) : inspect(tree);
@@ -168,7 +168,7 @@ public final class Probe extends Activity {
                             prefs.edit().putString("tree", tree.toString()).putBoolean("packed", isArchive).apply();
                         } catch (SecurityException e) {
                             prefs.edit().remove("tree").remove("packed").apply();
-                            usage.setText("Nur für diese Sitzung verfügbar.");
+                            usage.setText("Folder access lasts for this session.");
                         }
                         if (!tree.equals(selected)) release(selected);
                     }
@@ -179,8 +179,8 @@ public final class Probe extends Activity {
                 });
             } catch (IOException | RuntimeException e) {
                 runOnUiThread(() -> {
-                    files.setText(remember ? previous : "Gespeicherte Sammlung nicht erreichbar.");
-                    usage.setText(isArchive ? "Eigenes, lesbares Zstd-SquashFS-Abbild mit eboot.bin im Hauptverzeichnis wählen." : "Bitte einen lesbaren Ordner mit eboot.bin wählen.");
+                    files.setText(remember ? previous : "The saved collection is unavailable.");
+                    usage.setText(isArchive ? "Choose a readable Zstandard SquashFS image with a game executable at the root." : "Choose a readable collection folder containing eboot.bin.");
                     controls(false);
                 });
             }
@@ -191,7 +191,7 @@ public final class Probe extends Activity {
     private void measureFolder() {
         Uri tree = selected;
         controls(true);
-        usage.setText("Ermittle Dateigrößen …");
+        usage.setText("Measuring file sizes…");
         worker.execute(() -> {
             ArrayDeque<String> pending = new ArrayDeque<>();
             Set<String> seen = new HashSet<>();
@@ -217,11 +217,11 @@ public final class Probe extends Activity {
                         }
                     }
                 }
-                String result = (unknown == 0 ? "" : "Mindestens ") + Formatter.formatFileSize(this, total)
-                    + "  ·  " + count + " Dateien";
+                String result = (unknown == 0 ? "" : "At least ") + Formatter.formatFileSize(this, total)
+                    + "  ·  " + count + " files";
                 runOnUiThread(() -> { usage.setText(result); controls(false); });
             } catch (IOException | RuntimeException e) {
-                runOnUiThread(() -> { usage.setText("Größe nicht verfügbar."); controls(false); });
+                runOnUiThread(() -> { usage.setText("Size unavailable."); controls(false); });
             }
         });
     }
@@ -247,7 +247,7 @@ public final class Probe extends Activity {
             if (file == null) throw new IOException();
             return loadImage(file.getFd(), index);
         } catch (UnsatisfiedLinkError e) {
-            throw new IOException("Native Bibliothek nicht verfügbar", e);
+            throw new IOException("Native library unavailable", e);
         }
     }
 
@@ -261,10 +261,10 @@ public final class Probe extends Activity {
         boolean any = false;
         for (int i = 0; i < 3; i++) {
             String result = testProgram(uri, i);
-            any |= result.contains("Segmente im RAM");
+            any |= result.contains("segments in memory");
             text.append("\n\nUncharted ").append(i + 1).append("\n").append(result);
         }
-        if (!any) throw new IOException("Keine startfähige Programmdatei");
+        if (!any) throw new IOException("No supported executable found");
         return text.toString();
     }
 
@@ -276,13 +276,13 @@ public final class Probe extends Activity {
         for (int i = 0; i < programs.length; i++) {
             String id = names.get(programs[i]);
             text.append("Uncharted ").append(i + 1).append("\n");
-            if (id == null) text.append("Programmdatei fehlt");
+            if (id == null) text.append("Executable missing");
             else text.append(testProgram(DocumentsContract.buildDocumentUriUsingTree(tree, id), -1));
             text.append("\n\n");
         }
-        if (!names.containsKey("sce_sys")) return text + "sce_sys fehlt";
+        if (!names.containsKey("sce_sys")) return text + "sce_sys is missing";
         String sfo = list(tree, names.get("sce_sys")).get("param.sfo");
-        if (sfo == null) return text + "param.sfo fehlt";
+        if (sfo == null) return text + "param.sfo is missing";
         try (InputStream input = getContentResolver().openInputStream(
                 DocumentsContract.buildDocumentUriUsingTree(tree, sfo))) {
             if (input == null) throw new IOException();

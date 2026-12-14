@@ -2,7 +2,7 @@
     package="org.unchartedlinux.probe" android:versionCode="3" android:versionName="0.3-preview">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="37"/>
     <application android:allowBackup="false" android:extractNativeLibs="true"
-        android:label="Uncharted · Sammlung" android:theme="@android:style/Theme.Material.NoActionBar">
+        android:label="Uncharted · Collection" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".Probe" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

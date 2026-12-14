@@ -53,29 +53,29 @@ static bool read_at(Reader *source, uint64_t offset, void *target, size_t length
 
 static const char *map_image(Reader *source, Image *result) {
     uint8_t prefix[32];
-    if (!read_at(source, 0, prefix, sizeof(prefix))) return "Datei nicht lesbar oder nicht direkt zugreifbar";
+    if (!read_at(source, 0, prefix, sizeof(prefix))) return "File is unreadable or cannot be accessed directly";
     Segment segments[MAX_HEADERS];
     bool self = memcmp(prefix, "\x4f\x15\x3d\x1d", 4) == 0;
     unsigned count = self ? prefix[24] + 256u * prefix[25] : 0;
-    if (count > MAX_HEADERS) return "Zu viele Segmente";
+    if (count > MAX_HEADERS) return "Too many segments";
     size_t base = self ? 32 + sizeof(Segment) * count : 0;
-    if (self && !read_at(source, 32, segments, count * sizeof(Segment))) return "Segmenttabelle fehlt";
+    if (self && !read_at(source, 32, segments, count * sizeof(Segment))) return "Missing segment table";
     Elf64_Ehdr header;
     Elf64_Phdr ph[MAX_HEADERS];
     if (!read_at(source, base, &header, sizeof(header)) ||
         memcmp(header.e_ident, "\177ELF\002\001\001", 7) || header.e_machine != EM_X86_64 ||
         !header.e_phnum || header.e_phnum >= MAX_HEADERS || header.e_phentsize != sizeof(*ph) ||
         header.e_phoff > MAX_IMAGE || !read_at(source, base + header.e_phoff, ph, header.e_phnum * sizeof(*ph)))
-        return "Kein lesbares x86-64-Programm";
+        return "No readable x86-64 executable";
     bool present[MAX_HEADERS] = {false};
     uint64_t offsets[MAX_HEADERS] = {0};
     for (unsigned i = 0; i < count; ++i) {
         Segment *s = &segments[i];
         if (!(s->flags & 0x800)) continue;
-        if (s->flags & 10) return "Nur unverschlüsselte, entpackte Segmente werden unterstützt";
+        if (s->flags & 10) return "Only plaintext, uncompressed executable segments are supported";
         unsigned n = (s->flags >> 20) & 4095;
         if (n >= header.e_phnum || present[n] || s->size != s->unpacked || s->size != ph[n].p_filesz)
-            return "Ungültige Segmentzuordnung";
+            return "Invalid segment table";
         present[n] = true;
         offsets[n] = s->offset;
     }
@@ -87,22 +87,22 @@ static const char *map_image(Reader *source, Image *result) {
         if (p->p_type != PT_LOAD && p->p_type != 0x61000010) continue;
         if (p->p_filesz > p->p_memsz || p->p_vaddr > MAX_IMAGE ||
             p->p_memsz > MAX_IMAGE - p->p_vaddr ||
-            (self && p->p_filesz && !present[i])) return "Ungültiger Speicherbereich";
+            (self && p->p_filesz && !present[i])) return "Invalid memory range";
         if (!self) offsets[i] = p->p_offset;
         if ((p->p_flags & PF_X) && header.e_entry >= p->p_vaddr &&
             header.e_entry - p->p_vaddr < p->p_filesz) entry = true;
         if (p->p_vaddr + p->p_memsz > total) total = p->p_vaddr + p->p_memsz;
         loads++;
     }
-    if (!entry || !total) return "Kein gültiger Einstiegspunkt";
+    if (!entry || !total) return "Invalid entry point";
     uint8_t *image = calloc(1, total);
-    if (!image) return "Zu wenig Arbeitsspeicher";
+    if (!image) return "Insufficient memory";
     for (unsigned i = 0; i < header.e_phnum; ++i) {
         Elf64_Phdr *p = &ph[i];
         if (p->p_type != PT_LOAD && p->p_type != 0x61000010) continue;
         if (!read_at(source, offsets[i], image + p->p_vaddr, p->p_filesz)) {
             free(image);
-            return "Unvollständige Programmdatei";
+            return "Incomplete executable";
         }
     }
     *result = (Image){image, total, header.e_entry, loads};
@@ -113,12 +113,12 @@ static const char *map_image(Reader *source, Image *result) {
 static const char *load(int fd, int index, Image *result) {
     Reader reader = {.fd = fd};
     if (index == -1) return map_image(&reader, result);
-    if (index < 0 || index > 2) return "Unbekannter Titel";
+    if (index < 0 || index > 2) return "Unknown title";
     sqfs fs;
-    if (sqfs_init(&fs, fd, 0) != SQFS_OK) return "Kein lesbares Zstd-SquashFS";
+    if (sqfs_init(&fs, fd, 0) != SQFS_OK) return "No readable Zstandard SquashFS image";
     reader.archive = &fs;
     bool found = false;
-    const char *error = "Programm im Abbild nicht gefunden";
+    const char *error = "Executable missing from the image";
     if (sqfs_inode_get(&fs, &reader.node, sqfs_inode_root(&fs)) == SQFS_OK &&
         sqfs_lookup_path(&fs, &reader.node, titles[index], &found) == SQFS_OK &&
         found && S_ISREG(reader.node.base.mode))
@@ -135,7 +135,7 @@ JNIEXPORT jstring JNICALL Java_org_unchartedlinux_probe_Probe_loadImage(JNIEnv *
     const char *error = load(fd, index, &image);
     if (error) return (*env)->NewStringUTF(env, error);
     char summary[160];
-    snprintf(summary, sizeof(summary), "%u Segmente im RAM geprüft · %.1f MiB", image.loads,
+    snprintf(summary, sizeof(summary), "%u segments in memory geprüft · %.1f MiB", image.loads,
              (double)image.length / (1024 * 1024));
     free(image.bytes);
     return (*env)->NewStringUTF(env, summary);
