@@ -643,8 +643,17 @@ class Launcher:
         root.title(f'{NAME} — The Nathan Drake Collection for {"Linux" if LINUX else "Windows"} · by {AUTHOR}')
         root.configure(bg=BG)
         self.dpi = root.winfo_fpixels('1i') / 96.0
-        root.geometry(f'{self.px(1180)}x{self.px(860)}')
-        root.minsize(self.px(1040), self.px(760))
+        if LINUX:
+            # XWayland may advertise a large DPI even when the work area is small.
+            # Size both Tk's point fonts and pixel widgets against the same scale.
+            screen_w, screen_h = root.winfo_screenwidth(), root.winfo_screenheight()
+            self.dpi = max(0.65, min(self.dpi, 1.65, screen_w / 1280, screen_h / 900))
+            root.tk.call('tk', 'scaling', self.dpi * 96 / 72)
+            root.geometry(f'{min(self.px(1180), screen_w - 32)}x{min(self.px(820), screen_h - 80)}')
+            root.minsize(self.px(820), self.px(580))
+        else:
+            root.geometry(f'{self.px(1180)}x{self.px(860)}')
+            root.minsize(self.px(1040), self.px(760))
         self.set_icon()
         self.load_fonts()
         self.style()
@@ -835,6 +844,14 @@ class Launcher:
     def row(self, parent, title, widget, hint=None):
         parent = self.target(parent)
         r = self.next_row(parent)
+        if LINUX:
+            self.ttk.Label(parent, text=title).grid(row=r, column=0, columnspan=2, sticky='w',
+                                                   pady=(self.px(10), 0))
+            widget.grid(row=r + 1, column=0, columnspan=2, sticky='ew', pady=(3, 0), in_=parent)
+            widget.lift()
+            if hint:
+                self.setting_hint(parent, hint, r + 2, (3, 4))
+            return widget
         self.ttk.Label(parent, text=title).grid(row=r, column=0, sticky='nw', padx=(0, 24), pady=(9, 0))
         widget.grid(row=r, column=1, sticky='w', pady=(5, 0), in_=parent)
         widget.lift()
@@ -842,6 +859,13 @@ class Launcher:
             self.ttk.Label(parent, text=hint, style='Muted.TLabel', wraplength=self.px(560), justify='left').grid(
                 row=r + 1, column=1, sticky='w', pady=(3, 4))
         return widget
+
+    def setting_hint(self, parent, text, row, padding):
+        label = self.ttk.Label(parent, text=text, style='Muted.TLabel', justify='left',
+                               wraplength=self.px(480))
+        label.grid(row=row, column=0, columnspan=2, sticky='ew', pady=padding)
+        parent.bind('<Configure>', lambda event: label.configure(
+            wraplength=max(1, event.width - self.px(4))), add='+')
 
     def check(self, parent, key, title, hint=None):
         parent = self.target(parent)
@@ -852,12 +876,17 @@ class Launcher:
         label = self.tk.Label(line, text=title, bg=CARD, fg=TEXT, font=self.font_ui, cursor='hand2')
         label.pack(side='left', padx=(self.px(12), 0))
         label.bind('<Button-1>', lambda _e: self.var(key).set(not self.var(key).get()))
-        if hint:
+        if hint and LINUX:
+            self.setting_hint(parent, hint, r + 1, (2, 2))
+        elif hint:
             self.ttk.Label(parent, text=hint, style='Muted.TLabel', wraplength=self.px(640), justify='left').grid(
                 row=r + 1, column=0, columnspan=2, sticky='w', padx=(self.px(52), 0), pady=(2, 2))
 
     def note(self, parent, text, top=12):
         parent = self.target(parent)
+        if LINUX:
+            self.setting_hint(parent, text, self.next_row(parent), (top, 0))
+            return
         self.ttk.Label(parent, text=text, style='Muted.TLabel', wraplength=self.px(680), justify='left').grid(
             row=self.next_row(parent), column=0, columnspan=2, sticky='w', pady=(top, 0))
 
@@ -871,7 +900,10 @@ class Launcher:
     def folder(self, parent, key, title, prompt, hint=None, on_change=None):
         var = self.var(key)
         holder = self.tk.Frame(self.target(parent), bg=CARD)
-        self.ttk.Entry(holder, textvariable=var, width=54).pack(side='left')
+        if LINUX:
+            self.ttk.Entry(holder, textvariable=var, width=1).pack(side='left', fill='x', expand=True)
+        else:
+            self.ttk.Entry(holder, textvariable=var, width=54).pack(side='left')
 
         def browse():
             chosen = self.filedialog.askdirectory(title=prompt, initialdir=var.get() or str(PORT_DIR))
@@ -1105,12 +1137,12 @@ class Launcher:
             widgets = [row, pill]
             if self.font_icon:
                 icon = tk.Label(pill, text=NAV_ICONS[name], width=2, bg=BG, fg=MUTED, font=self.font_icon,
-                                padx=self.px(12), pady=self.px(9), cursor='hand2')
+                                padx=self.px(12), pady=self.px(5 if LINUX else 9), cursor='hand2')
                 icon.pack(side='left')
                 self.nav_icons[name] = icon
                 widgets.append(icon)
             item = tk.Label(pill, text=title, bg=BG, fg=TEXT, anchor='w', font=self.font_ui_md,
-                            padx=self.px(2 if self.font_icon else 14), pady=self.px(9), cursor='hand2')
+                            padx=self.px(2 if self.font_icon else 14), pady=self.px(5 if LINUX else 9), cursor='hand2')
             item.pack(side='left', fill='x', expand=True)
             widgets.append(item)
             for widget in widgets:
@@ -1135,7 +1167,8 @@ class Launcher:
         dock = tk.Frame(bar, bg=PANEL)
         dock.pack(fill='both', expand=True)
         self.status = tk.Label(dock, text='', bg=PANEL, fg=MUTED, font=('Segoe UI', 10), anchor='w', justify='left')
-        self.status.pack(side='left', padx=24, pady=14)
+        if not LINUX:
+            self.status.pack(side='left', padx=24, pady=14)
         self.play_button = self.pill(dock, _('Play'), self.play, kind='primary', background=PANEL,
                                      padding=(30, 9), icon='▶' if LINUX else ('\ue768' if self.font_icon else None))
         self.play_button.pack(side='right', padx=(10, 22), pady=12)
@@ -1143,6 +1176,9 @@ class Launcher:
                                      icon='■' if LINUX else ('\ue71a' if self.font_icon else None))
         self.stop_button.configure(state='disabled')
         self.stop_button.pack(side='right', pady=12)
+        if LINUX:
+            self.status.pack(side='left', padx=self.px(14), fill='x', expand=True)
+            self.status.bind('<Configure>', lambda e: self.status.configure(wraplength=max(32, e.width)))
         self.content = tk.Frame(right, bg=SURFACE)
         self.content.pack(fill='both', expand=True)
 
@@ -1208,6 +1244,20 @@ class Launcher:
         tk, ttk = self.tk, self.ttk
         page = tk.Frame(self.content, bg=SURFACE)
         self.pages['play'] = page
+        if LINUX:
+            scroll = ttk.Scrollbar(page, orient='vertical')
+            view = tk.Canvas(page, bg=SURFACE, highlightthickness=0, yscrollcommand=scroll.set)
+            scroll.configure(command=view.yview)
+            scroll.pack(side='right', fill='y')
+            view.pack(side='left', fill='both', expand=True)
+            page = tk.Frame(view, bg=SURFACE)
+            window = view.create_window(0, 0, window=page, anchor='nw')
+            def resize_library(event):
+                view.itemconfigure(window, width=event.width)
+                self.root.after_idle(self.fit_posters)
+            view.bind('<Configure>', resize_library)
+            page.bind('<Configure>', lambda e: view.configure(scrollregion=(0, 0, e.width, e.height)))
+            self.scrollers['play'] = (view, scroll)
         self.hero = tk.Canvas(page, height=self.px(260), bg=SURFACE, highlightthickness=0, bd=0)
         self.hero.pack(fill='x')
         self.hero.bind('<Configure>', self._sync_hero_height)
@@ -1227,7 +1277,7 @@ class Launcher:
         self.cards, self.card_images = {}, {}
         for column, (key, _title, _subtitle, _exe) in enumerate(GAMES):
             cards.columnconfigure(column, weight=1, uniform='games')
-            card = tk.Canvas(cards, height=self.px(460), bg=SURFACE, highlightthickness=0, bd=0, cursor='hand2')
+            card = tk.Canvas(cards, width=1, height=self.px(290 if LINUX else 460), bg=SURFACE, highlightthickness=0, bd=0, cursor='hand2')
             card.grid(row=0, column=column, sticky='nsew', padx=(0 if column == 0 else 18, 0))
             card.bind('<Configure>', lambda _e, k=key: self.draw_card(k))
             card.bind('<Button-1>', lambda _e, k=key: self.var('start').set(k))
@@ -1266,7 +1316,11 @@ class Launcher:
         page = self.pages.get('play')
         natural = int(round(width * 365 / 273)) + self.px(78)
         avail = natural
-        if page is not None and page.winfo_height() > 240:
+        if LINUX and page is not None:
+            viewport = self.scrollers['play'][0]
+            if viewport.winfo_height() > 240:
+                avail = viewport.winfo_height() - self.hero.winfo_height() - self.px(153)
+        elif page is not None and page.winfo_height() > 240:
             # Leave the library heading, the fullscreen row, and the status line on screen.
             avail = page.winfo_height() - self.hero.winfo_height() - self.px(196)
         total = max(self.px(168), min(natural, avail))
@@ -1364,7 +1418,11 @@ class Launcher:
         c.create_text(x, h - self.px(80), text=_(subtitle).upper(), anchor='sw', fill=GOLD,
                       font=('DejaVu Sans', 10, 'bold'))
         c.create_text(x, h - self.px(29), text=_(title), anchor='sw', fill=TEXT, font=self.font_brand_xl)
-        c.create_text(w - x, h - self.px(34), text=sub, anchor='se', fill=TEXT, font=self.font_ui_sm)
+        if LINUX:
+            c.create_text(x, h - self.px(8), text=sub, width=max(1, w - 2 * x),
+                          anchor='sw', fill=TEXT, font=self.font_ui_sm)
+        else:
+            c.create_text(w - x, h - self.px(34), text=sub, anchor='se', fill=TEXT, font=self.font_ui_sm)
         c.create_text(w - x, self.px(20), text=_('Change image'), anchor='ne', fill=TEXT,
                       font=self.font_ui_sm)
 

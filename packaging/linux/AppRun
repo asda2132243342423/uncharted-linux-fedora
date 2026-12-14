@@ -24,7 +24,7 @@ if [[ ${1:-} == --install ]]; then
         printf 'Exec="%s" --appimage-extract-and-run\n' "$exe"
         printf '%s\n' 'Icon=uncharted-linux' 'Categories=Game;' 'Terminal=false' 'Actions=Choose;'
         printf '\n%s\n' '[Desktop Action Choose]'
-        printf '%s\n' 'Name=Choose game folder' 'Name[de]=Spielordner wechseln'
+        printf '%s\n' 'Name=Choose game folder'
         printf 'Exec="%s" --appimage-extract-and-run --choose-game\n' "$exe"
     } > "$staging/uncharted-linux.desktop"
     mv -fT -- "$staging/Uncharted.AppImage" "$dest/Uncharted.AppImage"

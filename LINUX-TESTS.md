@@ -29,3 +29,7 @@ The logs contain file lookup misses and Vulkan warnings. Full chapters, sound ou
 A software-rendered ImGui test exercised Display, Quality and Effects with the restart button visible at 640 × 360, 800 × 600, 1280 × 720, 1600 × 900, 1920 × 1080, 2560 × 1440 and 3840 × 2160. All 21 views fit horizontally. The Effects panel scrolls vertically at 640 × 360. The [720p layout preview](https://github.com/asda2132243342423/uncharted-linux-fedora/blob/v1.1.0/docs/linux/overlay.png) shows all three tabs separately. These checks cover the sampled settings and English labels.
 
 On Fedora 45 the packaged AppImage installed into a path containing a space. The desktop entry passed desktop-file-validate. The installed binary passed a Vulkan readback test and drew the graphics panel during startup of the first game at 1280 × 720. A 24-second watchdog deliberately ended the test. The tests used isolated saves and read-only game files. No full playthrough or physical gamepad test was performed.
+
+## Desktop launcher layout · v1.1.1
+
+All nine launcher pages opened in Xvfb at 1024 × 600, 1280 × 720 with 192 DPI, and 1920 × 1080. The test checked window bounds and verified that Play and Stop remained visible. The 1280 × 720 capture shows the library with the revised banner and card layout.

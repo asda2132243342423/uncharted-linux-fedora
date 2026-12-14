@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory() as temp:
     assert image is not None and image is app.card_images['u2'][1][False, True]
     app._card_hover(None)
     assert 'Linux' in root.title()
+    assert app.play_button.canvas.winfo_ismapped()
+    assert app.stop_button.canvas.winfo_ismapped()
+    assert root.winfo_width() <= root.winfo_screenwidth()
+    assert root.winfo_height() <= root.winfo_screenheight()
     assert not errors, errors
     print('Opened', list(app.pages), root.geometry())
     if len(sys.argv) > 1:
