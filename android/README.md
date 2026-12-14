@@ -25,3 +25,7 @@ Build on Linux with JDK 17, Android SDK platform 37.0, build tools 37.0.0, an ND
 On Fedora with QEMU user-mode ARM64 emulation, the native loader mapped all three executables from an extracted CUSA02320 version 01.02 and directly from a compressed image. For each title the SHA-256 digest of the memory image matched the corresponding Linux preparation output before linking. This tests program loading, not execution or physical phone compatibility. No game files are included.
 
 Based on the Vulkan smoke test and plaintext image handling in [SuperMedo's project](https://github.com/Supermedo/uncharted_pc). See the repository LICENSE.
+
+## Gameplay investigation
+
+In a local ARM64 Linux environment under QEMU user-mode, Box64 0.4.4 with three glibc wrapper additions ran the first x86-64 guest instructions of all three games. The CPU-only runs stopped on their first VideoOut or GNM function. The graphical experiment could not initialize the desktop Vulkan stack through Box64. The APK contains the independent file loader and Vulkan diagnostic. A graphical Android runtime and testing on physical ARM64 hardware are still needed.
