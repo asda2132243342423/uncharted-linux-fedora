@@ -135,7 +135,7 @@ JNIEXPORT jstring JNICALL Java_org_unchartedlinux_probe_Probe_loadImage(JNIEnv *
     const char *error = load(fd, index, &image);
     if (error) return (*env)->NewStringUTF(env, error);
     char summary[160];
-    snprintf(summary, sizeof(summary), "%u segments in memory geprüft · %.1f MiB", image.loads,
+    snprintf(summary, sizeof(summary), "%u segments in memory verified · %.1f MiB", image.loads,
              (double)image.length / (1024 * 1024));
     free(image.bytes);
     return (*env)->NewStringUTF(env, summary);
